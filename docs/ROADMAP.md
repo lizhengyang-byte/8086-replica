@@ -1,39 +1,12 @@
 # Development roadmap
 
-## M0 — repository and primitive scaffold
-- [x] Repository initialized
-- [x] ALU, segmented address, six-byte FIFO primitives
-- [x] Directed testbench sources
+- [x] M0: repository scaffold, ALU, segmented address helper and six-byte prefetch FIFO.
+- [x] M1: architectural register bank and FLAGS storage.
+- [x] M2: ModR/M decoder, effective-address generator and bounded opcode decoder.
+- [x] M3 building blocks: word-register micro-operation EU datapath and abstract READY-aware BIU controller.
+- [ ] M4: integrated fetch/decode/execute sequencer, IP/prefix handling, memory operand transactions and prefetch arbitration.
+- [ ] M5: expand instruction coverage and differential architectural tests.
+- [ ] M6: cycle-accurate bus model, synthesis and physical-design exploration.
+- [ ] M7: PDK signoff and shuttle/tapeout feasibility.
 
-## M1 — architectural state (in progress)
-- [x] General-register bank with AH/AL aliases
-- [x] Segment-register bank
-- [x] Masked FLAGS storage
-- [ ] Run all directed tests in Icarus Verilog and Verilator
-- [ ] Add randomized ALU reference-model tests
-
-## M2 — instruction front end
-- [ ] ModR/M decode
-- [ ] 8086 effective-address generation, including default segment selection
-- [ ] Prefix and instruction-length handling
-- [ ] Decoder for a deliberately bounded first instruction subset
-
-## M3 — execution and bus interface
-- [ ] EU datapath and instruction control
-- [ ] BIU bus-cycle state machine
-- [ ] Six-byte queue integration and branch flush behavior
-- [ ] Interrupt, reset, and wait-state model
-
-## M4 — compatibility and validation
-- [ ] Architectural reference tests against an independent 8086 emulator
-- [ ] Instruction-by-instruction regression suite
-- [ ] Bus timing and edge-case tests
-- [ ] Document unsupported/undefined behavior
-
-## M5 — ASIC exploration
-- [ ] Synthesis baseline and area/timing reports
-- [ ] Select and pin a PDK/toolchain
-- [ ] Floorplan, place/route, DRC/LVS
-- [ ] Signoff review before any shuttle submission
-
-The original 8086 used an HMOS/NMOS process. A modern CMOS shuttle implementation is an architectural reimplementation, not a transistor-for-transistor reconstruction.
+M2/M3 completion means the listed standalone RTL building blocks exist; it does not mean a complete or verified 8086 CPU is operational.
