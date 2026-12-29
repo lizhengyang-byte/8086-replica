@@ -1,0 +1,15 @@
+* Educational CMOS inverter transient simulation.
+* NOT a foundry-qualified model; replace with selected PDK model cards.
+VDD vdd 0 1.8
+VIN in 0 PULSE(0 1.8 1n 100p 100p 5n 10n)
+MP out in vdd vdd PMOS L=0.18u W=0.54u
+MN out in 0 0 NMOS L=0.18u W=0.27u
+CLOAD out 0 10f
+.model NMOS NMOS LEVEL=1 VTO=0.45 KP=200u LAMBDA=0.02
+.model PMOS PMOS LEVEL=1 VTO=-0.45 KP=90u LAMBDA=0.02
+.tran 10p 40n
+.control
+run
+plot v(in) v(out)
+.endc
+.end
