@@ -10,9 +10,12 @@ RTL := rtl/eu/alu16.sv rtl/eu/register_file_8086.sv rtl/eu/flags_register.sv \
 
 .PHONY: all test test-alu test-address test-queue test-regfile test-flags \
         test-modrm test-ea test-decoder test-biu test-eu test-m4 lint clean
+
 all: test
+
 $(BUILD):
 	mkdir -p $(BUILD)
+
 test: test-alu test-address test-queue test-regfile test-flags test-modrm test-ea test-decoder test-biu test-eu test-m4
 
 test-alu: | $(BUILD)
@@ -51,12 +54,16 @@ test-biu: | $(BUILD)
 	$(IVERILOG) -g2012 -Wall -s tb_biu_bus_controller -o $(BUILD)/tb_biu $(RTL) tb/tb_biu_bus_controller.sv
 	$(VVP) $(BUILD)/tb_biu
 
+test-eu: | $(BUILD)
+	$(IVERILOG) -g2012 -Wall -s tb_eu_execution_unit -o $(BUILD)/tb_eu $(RTL) tb/tb_eu_execution_unit.sv
+	$(VVP) $(BUILD)/tb_eu
+
+test-m4: | $(BUILD)
+	$(IVERILOG) -g2012 -Wall -s tb_cpu8086_m4 -o $(BUILD)/tb_m4 $(RTL) tb/tb_cpu8086_m4.sv
+	$(VVP) $(BUILD)/tb_m4
+
 lint:
 	$(VERILATOR) --lint-only --Wall -Wno-fatal $(RTL)
 
 clean:
 	rm -rf $(BUILD)
-
-test-m4: | $(BUILD)
-	$(IVERILOG) -g2012 -Wall -s tb_cpu8086_m4 -o $(BUILD)/tb_m4 $(RTL) tb/tb_cpu8086_m4.sv
-	$(VVP) $(BUILD)/tb_m4
