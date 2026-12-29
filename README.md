@@ -1,25 +1,38 @@
 # Intel 8086 Replica
 
-An educational, incremental reimplementation of an Intel 8086-compatible CPU using SystemVerilog and modern CMOS-oriented ASIC flows.
+Educational, incremental SystemVerilog reconstruction of the programmer-visible 8086 architecture, with a modern CMOS-oriented implementation path.
 
-> **Status: early RTL scaffold (M0 + initial M1 blocks).** This is not a complete or verified 8086 implementation. It does not claim transistor-level reproduction of the original HMOS silicon.
+> **Status: M2/M3 RTL building blocks implemented; full CPU integration and verification remain in progress.** This is not a complete or cycle-accurate 8086. It does not reproduce the original HMOS transistor layout.
 
-## Current RTL
+## Implemented RTL
 
-- rtl/eu/alu16.sv: 16-bit ALU primitive (ADD/ADC/SUB/SBB/logical/INC/DEC/CMP/TEST).
-- rtl/eu/register_file_8086.sv: eight general registers with byte aliases and four segment registers.
-- rtl/eu/flags_register.sv: FLAGS storage with reserved-bit behavior and masked writes.
-- rtl/biu/segmented_address.sv: 20-bit physical address calculation.
-- rtl/biu/prefetch_queue.sv: six-byte FIFO primitive.
+### Execution Unit / architectural state
+- 16-bit ALU with arithmetic, logic, INC/DEC, CMP and TEST operations.
+- Eight general registers with byte aliases, four segment registers and masked FLAGS storage.
+- Word-register micro-operation datapath for MOV, ALU, INC and DEC.
 
-Directed testbenches are under tb/. Run make test with Icarus Verilog installed. make lint uses Verilator.
+### M2 — decode and addressing
+- ModR/M extraction and displacement classification.
+- Eight base/index effective-address forms, direct [disp16], DS/SS default segment rules and segment override.
+- Bounded opcode decoder for selected MOV, ADD, SUB, CMP, AND, OR, XOR, register INC/DEC, NOP, short JMP and HLT.
 
-## Important limitations
+### M3 — Bus Interface Unit
+- Six-byte prefetch FIFO primitive.
+- Abstract READY-aware T1/T2/T3/Tw/T4 bus transaction controller.
+- Segmented 20-bit physical address calculation.
 
-The repository is still an early scaffold. The register file and FLAGS block are not yet integrated into a CPU datapath. There is no complete instruction decoder/executor, full EU/BIU, cycle-accurate bus timing, complete 8086 compatibility suite, original microcode reconstruction, or tapeout signoff. Testbenches have been authored but must pass simulator/CI before these blocks are treated as verified.
+## Verification
 
-The original 8086 used an HMOS/NMOS-family process. A SKY130 implementation would be a modern CMOS architectural reimplementation, not a physical copy of the original chip.
+Run `make test` with Icarus Verilog installed, or `make lint` with Verilator. Directed testbenches cover the ALU, segmented address, prefetch FIFO, register file, FLAGS, ModR/M, effective address, opcode decode and BIU controller. GitHub Actions runs `make test` on pushes and pull requests.
 
-## Next milestone
+**Important:** RTL and testbench sources have been committed, but a successful simulator/CI run is still required before calling the implementation verified. The EU consumes micro-operations and is not yet connected to a full instruction-fetch/decode/execute sequencer. The BIU controller is abstract and not pin-accurate.
 
-Integrate register/FLAGS state into a controlled execution datapath, then implement ModR/M decoding and effective-address generation.
+## Not implemented / next milestones
+
+- Integrated instruction stream fetch, prefix handling, IP updates and prefetch/data-bus arbitration.
+- Full 8086 opcode coverage, exact instruction timings and complete interrupt behavior.
+- Byte-mode execution, full memory read-modify-write, stack and control-transfer sequencing.
+- Cycle-accurate multiplexed external bus and validation against independent 8086 reference suites.
+- Synthesis, place-and-route, timing closure, DRC/LVS and tapeout signoff.
+
+The original Intel 8086 used an HMOS/NMOS-family process. A SKY130 implementation would be a modern CMOS architectural reimplementation, not a physical copy of the original chip.
