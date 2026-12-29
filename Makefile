@@ -8,11 +8,11 @@ RTL := rtl/eu/alu16.sv rtl/eu/register_file_8086.sv rtl/eu/flags_register.sv \
        rtl/decode/modrm_decoder.sv rtl/decode/effective_address_8086.sv \
        rtl/decode/instruction_decoder_8086.sv
 
-.PHONY: all test test-alu test-address test-queue test-regfile test-flags test-modrm test-ea test-decoder test-biu lint clean
+.PHONY: all test test-alu test-address test-queue test-regfile test-flags test-modrm test-ea test-decoder test-biu test-eu lint clean
 all: test
 $(BUILD):
 	mkdir -p $(BUILD)
-test: test-alu test-address test-queue test-regfile test-flags test-modrm test-ea test-decoder test-biu
+test: test-alu test-address test-queue test-regfile test-flags test-modrm test-ea test-decoder test-biu test-eu
 
 test-alu: | $(BUILD)
 	$(IVERILOG) -g2012 -Wall -s tb_alu16 -o $(BUILD)/tb_alu16 $(RTL) tb/tb_alu16.sv
@@ -55,3 +55,7 @@ lint:
 
 clean:
 	rm -rf $(BUILD)
+
+test-eu: | $(BUILD)
+	$(IVERILOG) -g2012 -Wall -s tb_eu_execution_unit -o $(BUILD)/tb_eu $(RTL) tb/tb_eu_execution_unit.sv
+	$(VVP) $(BUILD)/tb_eu
