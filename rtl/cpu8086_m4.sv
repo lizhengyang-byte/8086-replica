@@ -1,7 +1,6 @@
-// Integrated M4 execution core: instruction prefetch, bounded decode, register
-// execution, short relative branch, segment overrides and direct/EA memory ops.
-// External memory is a byte-wide ready/valid-like port. This is an architectural
-// model, not a pin-accurate 8086 bus-cycle implementation.
+// Integrated M4 execution core: fetch, bounded decode, register execution,
+// relative short branch, segment overrides, and byte-wide memory transactions.
+// This is an architectural subset, not a pin-accurate 8086 bus implementation.
 module cpu8086_m4 (
  input logic clk, reset_n,
  output logic mem_req, mem_we,
@@ -15,18 +14,17 @@ module cpu8086_m4 (
 );
  localparam logic [4:0]
   ST_OPCODE=0, ST_DECODE=1, ST_IMM_LO=2, ST_IMM_HI=3,
-  ST_MODRM=4, ST_DISP_LO=5, ST_DISP_HI=6, ST_MEM_PREP=7,
-  ST_MEM_RLO=8, ST_MEM_RHI=9, ST_EXEC=10,
-  ST_MEM_WLO=11, ST_MEM_WHI=12, ST_JMP_DISP=13,
-  ST_HALT=14, ST_TRAP=15, ST_MODRM_DECODE=16;
+  ST_MODRM=4, ST_MODRM_DECODE=5, ST_DISP_LO=6, ST_DISP_HI=7,
+  ST_MEM_PREP=8, ST_MEM_RLO=9, ST_MEM_RHI=10, ST_EXEC=11,
+  ST_MEM_WLO=12, ST_MEM_WHI=13, ST_JMP_DISP=14,
+  ST_HALT=15, ST_TRAP=16;
 
  logic [4:0] state;
  logic [15:0] fetch_ip;
- logic [7:0] opcode, imm_lo, disp_lo;
- logic [7:0] modrm_byte, modrm_latched;
+ logic [7:0] opcode, imm_lo, disp_lo, modrm_latched;
  logic [1:0] mod;
- logic [2:0] reg_field,rm_field;
- logic is_register,is_memory,has_displacement,direct_address;
+ logic [2:0] reg_field, rm_field;
+ logic is_register, is_memory, has_displacement, direct_address;
  logic [1:0] displacement_bytes;
  logic [15:0] gpr[0:7];
  logic [15:0] displacement, ea_offset, ea_segment;
@@ -35,30 +33,28 @@ module cpu8086_m4 (
  logic seg_override_valid;
  logic [1:0] seg_override_sel;
  logic [15:0] override_segment;
- logic [15:0] reg_a,reg_b;
- logic [2:0] dest_index,src_index;
- logic [15:0] dest_value,src_value,mem_word,writeback_word;
+ logic [2:0] dest_index, src_index;
+ logic [15:0] dest_value, src_value, writeback_word;
  logic [7:0] mem_low;
  logic [3:0] alu_op, decoded_alu_op;
  logic [15:0] alu_result;
- logic [11:0] alu_flags,flag_mask;
+ logic [11:0] alu_flags, flag_mask;
  logic [2:0] instruction_class;
- logic decoder_valid,decoder_illegal,decoder_uses_modrm;
- logic decoder_direction,decoder_width,decoder_reg_write,decoder_flags_write;
- logic decoder_mem_read,decoder_mem_write;
- logic is_mov,is_cmp,memory_destination;
+ logic decoder_valid, decoder_illegal, decoder_uses_modrm;
+ logic decoder_direction, decoder_width;
+ logic decoder_reg_write, decoder_flags_write, decoder_mem_read, decoder_mem_write;
+ logic is_mov, is_cmp, memory_destination;
  logic [7:0] queue_data;
- logic queue_empty,queue_full,queue_push,queue_pop,queue_flush;
+ logic queue_empty, queue_full, queue_push, queue_pop, queue_flush;
  logic [2:0] queue_count;
- logic fetch_active,data_active,jump_commit;
+ logic fetch_active, data_active, jump_commit, flags_we;
  logic [15:0] jump_target;
- logic flags_we;
 
  assign ax=gpr[0]; assign cx=gpr[1]; assign dx=gpr[2]; assign bx=gpr[3];
  assign sp=gpr[4]; assign bp=gpr[5]; assign si=gpr[6]; assign di=gpr[7];
 
  always_comb begin
-  case(seg_override_sel)
+  case (seg_override_sel)
    2'd0: override_segment=es;
    2'd1: override_segment=cs;
    2'd2: override_segment=ss;
@@ -66,54 +62,58 @@ module cpu8086_m4 (
   endcase
  end
 
- // Decode the current queue head while in the ModR/M collection state.
- assign modrm_byte=modrm_latched;
  modrm_decoder u_modrm(
-  .modrm(modrm_byte),.mod(mod),.reg_field(reg_field),.rm_field(rm_field),
-  .is_register(is_register),.is_memory(is_memory),
-  .has_displacement(has_displacement),.displacement_bytes(displacement_bytes),
+  .modrm(modrm_latched), .mod(mod), .reg_field(reg_field), .rm_field(rm_field),
+  .is_register(is_register), .is_memory(is_memory),
+  .has_displacement(has_displacement), .displacement_bytes(displacement_bytes),
   .direct_address(direct_address)
  );
  effective_address_8086 u_ea(
-  .mod(mod),.rm(rm_field),.displacement(displacement),
-  .bx(gpr[3]),.bp(gpr[5]),.si(gpr[6]),.di(gpr[7]),
-  .ds(ds),.ss(ss),.segment_override_valid(seg_override_valid),
-  .segment_override(override_segment),.effective_offset(ea_offset),
-  .selected_segment(ea_segment),.physical_address(ea_physical),
+  .mod(mod), .rm(rm_field), .displacement(displacement),
+  .bx(gpr[3]), .bp(gpr[5]), .si(gpr[6]), .di(gpr[7]),
+  .ds(ds), .ss(ss), .segment_override_valid(seg_override_valid),
+  .segment_override(override_segment), .effective_offset(ea_offset),
+  .selected_segment(ea_segment), .physical_address(ea_physical),
   .uses_stack_segment(uses_ss)
  );
  instruction_decoder_8086 u_decoder(
-  .opcode(opcode),.valid(decoder_valid),.illegal_opcode(decoder_illegal),
-  .uses_modrm(decoder_uses_modrm),.direction(decoder_direction),
-  .width(decoder_width),.alu_operation(decoded_alu_op),.reg_write(decoder_reg_write),
-  .flags_write(decoder_flags_write),.memory_read(decoder_mem_read),
-  .memory_write(decoder_mem_write,.instruction_class(instruction_class)
+  .opcode(opcode), .valid(decoder_valid), .illegal_opcode(decoder_illegal),
+  .uses_modrm(decoder_uses_modrm), .direction(decoder_direction),
+  .width(decoder_width), .alu_operation(decoded_alu_op),
+  .reg_write(decoder_reg_write), .flags_write(decoder_flags_write),
+  .memory_read(decoder_mem_read), .memory_write(decoder_mem_write),
+  .instruction_class(instruction_class)
  );
- alu16 u_alu(.a(dest_value),.b(src_value).op(alu_op),
-  .carry_in(flags[0]),.result(alu_result).flags(alu_flags));
- flags_register u_flags(.clk(clk),.reset_n(reset_n),
-  .write_enable(flags_we),.write_data(alu_flags),
-  .write_mask(flag_mask),.flags(flags));
+ alu16 u_alu(
+  .a(dest_value), .b(src_value), .op(alu_op), .carry_in(flags[0]),
+  .result(alu_result), .flags(alu_flags)
+ );
+ flags_register u_flags(
+  .clk(clk), .reset_n(reset_n), .write_enable(flags_we),
+  .write_data(alu_flags), .write_mask(flag_mask), .flags(flags)
+ );
 
- // Memory arbitration: data accesses have priority. Instruction fetch fills
- // the six-byte queue whenever there is room and the core is not using data bus.
+ // Data operands own the memory port while active. Otherwise the fetch engine
+ // fills the six-byte queue. A taken branch flushes all stale prefetched bytes.
  always_comb begin
-  data_active=(state==ST_MEM_RLO || state==ST_MEM_RHI ||
-               state==ST_MEM_WLO || state==ST_MEM_WHI);
-  fetch_active=!data_active && !halted && !illegal_opcode && !queue_full;
+  data_active = (state==ST_MEM_RLO || state==ST_MEM_RHI ||
+                 state==ST_MEM_WLO || state==ST_MEM_WHI);
+  fetch_active = !data_active && !halted && !illegal_opcode && !queue_full;
   mem_req=1'b0; mem_we=1'b0; mem_addr=20'd0; mem_wdata=8'd0;
-  if(data_active) begin
+  if (data_active) begin
    mem_req=1'b1;
    mem_addr=data_address;
-   if(state==ST_MEM_WLO) begin mem_we=1'b1; mem_wdata=writeback_word[7:0]; end
-   else if(state==ST_MEM_WHI) begin mem_we=1'b1; mem_wdata=writeback_word[15:8]; end
-   else mem_we=1'b0;
-  end else if(fetch_active) begin
-   mem_req=1'b1; mem_we=1'b0;
+   if (state==ST_MEM_WLO) begin
+    mem_we=1'b1; mem_wdata=writeback_word[7:0];
+   end else if (state==ST_MEM_WHI) begin
+    mem_we=1'b1; mem_wdata=writeback_word[15:8];
+   end
+  end else if (fetch_active) begin
+   mem_req=1'b1;
    mem_addr={cs,4'b0000}+{4'b0000,fetch_ip};
   end
   queue_push=fetch_active && mem_ready;
-  queue_pop=(!queue_empty) &&
+  queue_pop=!queue_empty &&
     (state==ST_OPCODE || state==ST_IMM_LO || state==ST_IMM_HI ||
      state==ST_MODRM || state==ST_DISP_LO || state==ST_DISP_HI ||
      state==ST_JMP_DISP);
@@ -121,145 +121,194 @@ module cpu8086_m4 (
  end
 
  prefetch_queue u_prefetch(
-  .clk(clk),.reset_n(reset_n),.flush(queue_flush),
-  .push(queue_push),.push_data(mem_rdata),.pop(queue_pop),
-  .pop_data(queue_data),.empty(queue_empty),.full(queue_full),.count(queue_count)
+  .clk(clk), .reset_n(reset_n), .flush(queue_flush),
+  .push(queue_push), .push_data(mem_rdata), .pop(queue_pop),
+  .pop_data(queue_data), .empty(queue_empty), .full(queue_full), .count(queue_count)
  );
 
  always_comb begin
   flags_we=(state==ST_EXEC) && !is_mov;
   flag_mask=12'h8d5;
-  if(alu_op==4'd8 || alu_op==4'd9) flag_mask=12'h8d4; // INC/DEC preserve CF
+  if (alu_op==4'd8 || alu_op==4'd9) flag_mask=12'h8d4;
  end
 
  assign jump_commit=(state==ST_JMP_DISP) && !queue_empty;
  assign jump_target=ip+16'd1+{{8{queue_data[7]}},queue_data};
 
  always_ff @(posedge clk or negedge reset_n) begin
-  if(!reset_n) begin
+  if (!reset_n) begin
    state<=ST_OPCODE; fetch_ip<=16'h0000; ip<=16'h0000;
    cs<=16'h0000; ds<=16'h0000; ss<=16'h0000; es<=16'h0000;
-   opcode<=0; imm_lo<=0; disp_lo<=0; displacement<=0; modrm_latched<=0;
-   dest_index<=0; src_index<=0; dest_value<=0; src_value<=0;
-   mem_word<=0; mem_low<=0; writeback_word<=0; data_address<=0;
-   alu_op<=0; is_mov<=0; is_cmp<=0; memory_destination<=0;
-   seg_override_valid<=0; seg_override_sel<=0;
-   halted<=0; illegal_opcode<=0;
-   for(integer i=0;i<8;i=i+1) gpr[i]<=16'h0000;
+   opcode<=8'h00; imm_lo<=8'h00; disp_lo<=8'h00; displacement<=16'h0000;
+   modrm_latched<=8'h00; dest_index<=3'd0; src_index<=3'd0;
+   dest_value<=16'h0000; src_value<=16'h0000; writeback_word<=16'h0000;
+   mem_low<=8'h00; data_address<=20'h00000; alu_op<=4'd0;
+   is_mov<=1'b0; is_cmp<=1'b0; memory_destination<=1'b0;
+   seg_override_valid<=1'b0; seg_override_sel<=2'd0;
+   halted<=1'b0; illegal_opcode<=1'b0;
+   for (integer i=0; i<8; i=i+1) gpr[i]<=16'h0000;
   end else begin
-   if(queue_push) fetch_ip<=fetch_ip+16'd1;
-   if(queue_pop) ip<=ip+16'd1;
+   if (queue_push) fetch_ip<=fetch_ip+16'd1;
+   if (queue_pop) ip<=ip+16'd1;
 
-   case(state)
-    ST_OPCODE: begin
-     if(queue_pop) begin opcode<=queue_data; state<=ST_DECODE; end
+   case (state)
+    ST_OPCODE: if (queue_pop) begin
+     opcode<=queue_data;
+     state<=ST_DECODE;
     end
+
     ST_DECODE: begin
-     if(opcode==8'h26 || opcode==8'h2e || opcode==8'h36 || opcode==8'h3e) begin
+     if (opcode==8'h26 || opcode==8'h2e || opcode==8'h36 || opcode==8'h3e) begin
       seg_override_valid<=1'b1;
-      case(opcode)
+      case (opcode)
        8'h26: seg_override_sel<=2'd0;
        8'h2e: seg_override_sel<=2'd1;
        8'h36: seg_override_sel<=2'd2;
        default: seg_override_sel<=2'd3;
       endcase
       state<=ST_OPCODE;
-     end else if(opcode>=8'hb8 && opcode<=8'hbf) begin
-      dest_index<=opcode[2:0]; state<=ST_IMM_LO;
-     end else if(opcode>=8'h40 && opcode<=8'h4f) begin
-      dest_index<=opcode[2:0]; dest_value<=gpr[opcode[2:0]];
-      src_value<=16'h0000; alu_op<=opcode[3] ? 4'd9 : 4'd8;
+     end else if (opcode>=8'hb8 && opcode<=8'hbf) begin
+      dest_index<=opcode[2:0];
+      state<=ST_IMM_LO;
+     end else if (opcode>=8'h40 && opcode<=8'h4f) begin
+      dest_index<=opcode[2:0];
+      dest_value<=gpr[opcode[2:0]];
+      src_value<=16'h0000;
+      alu_op<=opcode[3] ? 4'd9 : 4'd8;
       is_mov<=1'b0; is_cmp<=1'b0; memory_destination<=1'b0;
       state<=ST_EXEC;
-     end else if(opcode==8'h90) begin
-      seg_override_valid<=1'b0; state<=ST_OPCODE;
-     end else if(opcode==8'heb) begin
+     end else if (opcode==8'h90) begin
+      seg_override_valid<=1'b0;
+      state<=ST_OPCODE;
+     end else if (opcode==8'heb) begin
       state<=ST_JMP_DISP;
-     end else if(opcode==8'hf4) begin
-      halted<=1'b1; state<=ST_HALT;
-     end else if(decoder_valid && decoder_uses_modrm && decoder_width) begin
+     end else if (opcode==8'hf4) begin
+      halted<=1'b1;
+      state<=ST_HALT;
+     end else if (decoder_valid && decoder_uses_modrm && decoder_width) begin
       is_mov<=(instruction_class==3'd1);
-      is_cmp<=(decoded_alu_op==4'd10); alu_op<=decoded_alu_op;
+      is_cmp<=(decoded_alu_op==4'd10);
+      alu_op<=decoded_alu_op;
       memory_destination<=1'b0;
       state<=ST_MODRM;
      end else begin
-      illegal_opcode<=1'b1; state<=ST_TRAP;
+      illegal_opcode<=1'b1;
+      state<=ST_TRAP;
      end
     end
-    ST_IMM_LO: if(queue_pop) begin imm_lo<=queue_data; state<=ST_IMM_HI; end
-    ST_IMM_HI: if(queue_pop) begin
-      gpr[dest_index]<={queue_data,imm_lo};
-      seg_override_valid<=1'b0; state<=ST_OPCODE;
+
+    ST_IMM_LO: if (queue_pop) begin
+     imm_lo<=queue_data;
+     state<=ST_IMM_HI;
     end
-    ST_MODRM: if(queue_pop) begin
-      modrm_latched<=queue_data;
-      state<=ST_MODRM_DECODE;
+    ST_IMM_HI: if (queue_pop) begin
+     gpr[dest_index]<={queue_data,imm_lo};
+     seg_override_valid<=1'b0;
+     state<=ST_OPCODE;
+    end
+
+    ST_MODRM: if (queue_pop) begin
+     modrm_latched<=queue_data;
+     state<=ST_MODRM_DECODE;
     end
     ST_MODRM_DECODE: begin
-      if(mod==2'b11) begin
-       if(decoder_direction) begin
-        dest_index<=reg_field; src_index<=rm_field;
-        dest_value<=gpr[reg_field]; src_value<=gpr[rm_field];
-       end else begin
-        dest_index<=rm_field; src_index<=reg_field;
-        dest_value<=gpr[rm_field]; src_value<=gpr[reg_field];
-       end
-       memory_destination<=1'b0;
-       state<=ST_EXEC;
+     if (mod==2'b11) begin
+      if (decoder_direction) begin
+       dest_index<=reg_field; src_index<=rm_field;
+       dest_value<=gpr[reg_field]; src_value<=gpr[rm_field];
       end else begin
-       if(mod==2'b01 || mod==2'b10 || direct_address) state<=ST_DISP_LO;
-       else state<=ST_MEM_PREP;
+       dest_index<=rm_field; src_index<=reg_field;
+       dest_value<=gpr[rm_field]; src_value<=gpr[reg_field];
       end
-    end
-    ST_DISP_LO: if(queue_pop) begin
-      disp_lo<=queue_data;
-      if(mod==2'b01) begin displacement<={{8{queue_data[7]}},queue_data}; state<=ST_MEM_PREP; end
-      else state<=ST_DISP_HI;
-    end
-    ST_DISP_HI: if(queue_pop) begin displacement<={queue_data,disp_lo}; state<=ST_MEM_PREP; end
-    ST_MEM_PREP: begin
-      data_address<=ea_physical;
-      if(is_mov && !decoder_direction) begin
-       writeback_word<=gpr[reg_field];
-       state<=ST_MEM_WLO;
-      end else begin
-       state<=ST_MEM_RLO;
-      end
-    end
-    ST_MEM_RLO: if(mem_ready) begin mem_low<=mem_rdata; data_address<=data_address+20'd1; state<=ST_MEM_RHI; end
-    ST_MEM_RHI: if(mem_ready) begin
-      mem_word<={mem_rdata,mem_low};
-      if(decoder_direction) begin
-       dest_index<=reg_field; dest_value<=gpr[reg_field];
-       src_value<={mem_rdata,mem_low}; memory_destination<=1'b0;
-      end else begin
-       dest_value<={mem_rdata,mem_low}; src_value<=gpr[reg_field];
-       memory_destination<=1'b1;
-      end
+      memory_destination<=1'b0;
       state<=ST_EXEC;
+     end else if (mod==2'b01 || mod==2'b10 || direct_address) begin
+      state<=ST_DISP_LO;
+     end else begin
+      state<=ST_MEM_PREP;
+     end
     end
+
+    ST_DISP_LO: if (queue_pop) begin
+     disp_lo<=queue_data;
+     if (mod==2'b01) begin
+      displacement<={{8{queue_data[7]}},queue_data};
+      state<=ST_MEM_PREP;
+     end else state<=ST_DISP_HI;
+    end
+    ST_DISP_HI: if (queue_pop) begin
+     displacement<={queue_data,disp_lo};
+     state<=ST_MEM_PREP;
+    end
+
+    ST_MEM_PREP: begin
+     data_address<=ea_physical;
+     if (is_mov && !decoder_direction) begin
+      writeback_word<=gpr[reg_field];
+      state<=ST_MEM_WLO;
+     end else state<=ST_MEM_RLO;
+    end
+    ST_MEM_RLO: if (mem_ready) begin
+     mem_low<=mem_rdata;
+     data_address<=data_address+20'd1;
+     state<=ST_MEM_RHI;
+    end
+    ST_MEM_RHI: if (mem_ready) begin
+     if (decoder_direction) begin
+      dest_index<=reg_field;
+      dest_value<=gpr[reg_field];
+      src_value<={mem_rdata,mem_low};
+      memory_destination<=1'b0;
+     end else begin
+      dest_value<={mem_rdata,mem_low};
+      src_value<=gpr[reg_field];
+      memory_destination<=1'b1;
+     end
+     state<=ST_EXEC;
+    end
+
     ST_EXEC: begin
-      if(is_mov) begin
-       gpr[dest_index]<=src_value;
-       seg_override_valid<=1'b0; state<=ST_OPCODE;
-      end else if(memory_destination) begin
-       writeback_word<=alu_result;
-       if(is_cmp) begin seg_override_valid<=1'b0; state<=ST_OPCODE; end
-       else begin data_address<=data_address-20'd1; state<=ST_MEM_WLO; end
-      end else begin
-       if(!is_cmp) gpr[dest_index]<=alu_result;
-       seg_override_valid<=1'b0; state<=ST_OPCODE;
-      end
-    end
-    ST_MEM_WLO: if(mem_ready) begin data_address<=data_address+20'd1; state<=ST_MEM_WHI; end
-    ST_MEM_WHI: if(mem_ready) begin seg_override_valid<=1'b0; state<=ST_OPCODE; end
-    ST_JMP_DISP: if(queue_pop) begin
-      ip<=jump_target; fetch_ip<=jump_target; seg_override_valid<=1'b0;
+     if (is_mov) begin
+      gpr[dest_index]<=src_value;
+      seg_override_valid<=1'b0;
       state<=ST_OPCODE;
+     end else if (memory_destination) begin
+      writeback_word<=alu_result;
+      if (is_cmp) begin
+       seg_override_valid<=1'b0;
+       state<=ST_OPCODE;
+      end else begin
+       data_address<=data_address-20'd1;
+       state<=ST_MEM_WLO;
+      end
+     end else begin
+      if (!is_cmp) gpr[dest_index]<=alu_result;
+      seg_override_valid<=1'b0;
+      state<=ST_OPCODE;
+     end
+    end
+
+    ST_MEM_WLO: if (mem_ready) begin
+     data_address<=data_address+20'd1;
+     state<=ST_MEM_WHI;
+    end
+    ST_MEM_WHI: if (mem_ready) begin
+     seg_override_valid<=1'b0;
+     state<=ST_OPCODE;
+    end
+
+    ST_JMP_DISP: if (queue_pop) begin
+     ip<=jump_target;
+     fetch_ip<=jump_target;
+     seg_override_valid<=1'b0;
+     state<=ST_OPCODE;
     end
     ST_HALT: state<=ST_HALT;
     ST_TRAP: state<=ST_TRAP;
-    default: begin illegal_opcode<=1'b1; state<=ST_TRAP; end
+    default: begin
+     illegal_opcode<=1'b1;
+     state<=ST_TRAP;
+    end
    endcase
   end
  end
