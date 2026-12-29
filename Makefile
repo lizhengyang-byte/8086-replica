@@ -3,13 +3,16 @@ VVP ?= vvp
 VERILATOR ?= verilator
 BUILD := build
 RTL := rtl/eu/alu16.sv rtl/eu/register_file_8086.sv rtl/eu/flags_register.sv \
-       rtl/biu/segmented_address.sv rtl/biu/prefetch_queue.sv
+       rtl/eu/eu_execution_unit.sv rtl/biu/segmented_address.sv \
+       rtl/biu/prefetch_queue.sv rtl/biu/biu_bus_controller.sv \
+       rtl/decode/modrm_decoder.sv rtl/decode/effective_address_8086.sv \
+       rtl/decode/instruction_decoder_8086.sv
 
-.PHONY: all test test-alu test-address test-queue test-regfile test-flags lint clean
+.PHONY: all test test-alu test-address test-queue test-regfile test-flags test-modrm test-ea test-decoder test-biu lint clean
 all: test
 $(BUILD):
 	mkdir -p $(BUILD)
-test: test-alu test-address test-queue test-regfile test-flags
+test: test-alu test-address test-queue test-regfile test-flags test-modrm test-ea test-decoder test-biu
 
 test-alu: | $(BUILD)
 	$(IVERILOG) -g2012 -Wall -s tb_alu16 -o $(BUILD)/tb_alu16 $(RTL) tb/tb_alu16.sv
@@ -30,6 +33,22 @@ test-regfile: | $(BUILD)
 test-flags: | $(BUILD)
 	$(IVERILOG) -g2012 -Wall -s tb_flags_register -o $(BUILD)/tb_flags $(RTL) tb/tb_flags_register.sv
 	$(VVP) $(BUILD)/tb_flags
+
+test-modrm: | $(BUILD)
+	$(IVERILOG) -g2012 -Wall -s tb_modrm_decoder -o $(BUILD)/tb_modrm $(RTL) tb/tb_modrm_decoder.sv
+	$(VVP) $(BUILD)/tb_modrm
+
+test-ea: | $(BUILD)
+	$(IVERILOG) -g2012 -Wall -s tb_effective_address_8086 -o $(BUILD)/tb_ea $(RTL) tb/tb_effective_address.sv
+	$(VVP) $(BUILD)/tb_ea
+
+test-decoder: | $(BUILD)
+	$(IVERILOG) -g2012 -Wall -s tb_instruction_decoder -o $(BUILD)/tb_decoder $(RTL) tb/tb_instruction_decoder.sv
+	$(VVP) $(BUILD)/tb_decoder
+
+test-biu: | $(BUILD)
+	$(IVERILOG) -g2012 -Wall -s tb_biu_bus_controller -o $(BUILD)/tb_biu $(RTL) tb/tb_biu_bus_controller.sv
+	$(VVP) $(BUILD)/tb_biu
 
 lint:
 	$(VERILATOR) --lint-only --Wall -Wno-fatal $(RTL)
