@@ -48,7 +48,8 @@ module alu16 (
     cf=wide[16];
     if(op==ALU_INC) ofl=(a==16'h7fff);
     else ofl=(~(a[15]^b[15]))&(a[15]^value[15]);
-    af=({1'b0,a[3:0]}+{1'b0,b[3:0]}+((op==ALU_ADC)?carry_in:1'b0))>5'h0f;
+    if(op==ALU_INC) af=(a[3:0]==4'hf);
+    else af=({1'b0,a[3:0]}+{1'b0,b[3:0]}+((op==ALU_ADC)?carry_in:1'b0))>5'h0f;
    end
   end
   result=value;zf=(value==0);sf=value[15];pf=~^value[7:0];
