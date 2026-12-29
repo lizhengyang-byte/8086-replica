@@ -1,0 +1,9 @@
+build/
+*.vcd
+*.fst
+*.vvp
+*.log
+*.jou
+*.tmp
+*.swp
+.DS_Store
