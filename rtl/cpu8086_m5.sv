@@ -50,6 +50,7 @@ module cpu8086_m5 (
  logic fetch_active, data_active, jump_commit, flags_we;
  logic [15:0] jump_target;
  logic is_byte_op;
+ logic is_stack_pop;
  logic [7:0] alu8_result;
  logic [11:0] alu8_flags;
 
@@ -173,7 +174,7 @@ module cpu8086_m5 (
    modrm_latched<=8'h00; dest_index<=3'd0; src_index<=3'd0;
    dest_value<=16'h0000; src_value<=16'h0000; writeback_word<=16'h0000;
    mem_low<=8'h00; data_address<=20'h00000; alu_op<=4'd0;
-   is_mov<=1'b0; is_cmp<=1'b0; memory_destination<=1'b0; is_byte_op<=1'b0; is_segment_mov<=1'b0;
+   is_mov<=1'b0; is_cmp<=1'b0; memory_destination<=1'b0; is_byte_op<=1'b0; is_segment_mov<=1'b0; is_stack_pop<=1'b0;
    seg_override_valid<=1'b0; seg_override_sel<=2'd0;
    halted<=1'b0; illegal_opcode<=1'b0;
    for (integer i=0; i<8; i=i+1) gpr[i]<=16'h0000;
@@ -208,6 +209,24 @@ module cpu8086_m5 (
       is_byte_op<=1'b0;
       is_mov<=1'b1; is_cmp<=1'b0; memory_destination<=1'b0; is_segment_mov<=1'b0;
       state<=ST_IMM_LO;
+     end else if (opcode>=8'h50 && opcode<=8'h57) begin
+      // PUSH r16: snapshot the source before decrementing SP.
+      dest_index<=opcode[2:0];
+      writeback_word<=gpr[opcode[2:0]];
+      gpr[4]<=gpr[4]-16'd2;
+      data_address<={ss,4'b0000}+{4'b0000,(gpr[4]-16'd2)};
+      is_byte_op<=1'b0; is_mov<=1'b0; is_cmp<=1'b0;
+      memory_destination<=1'b0; is_segment_mov<=1'b0; is_stack_pop<=1'b0;
+      seg_override_valid<=1'b0;
+      state<=ST_MEM_WLO;
+     end else if (opcode>=8'h58 && opcode<=8'h5f) begin
+      // POP r16: read SS:SP, then increment SP after the complete word arrives.
+      dest_index<=opcode[2:0];
+      data_address<={ss,4'b0000}+{4'b0000,gpr[4]};
+      is_byte_op<=1'b0; is_mov<=1'b0; is_cmp<=1'b0;
+      memory_destination<=1'b0; is_segment_mov<=1'b0; is_stack_pop<=1'b1;
+      seg_override_valid<=1'b0;
+      state<=ST_MEM_RLO;
      end else if (opcode>=8'h40 && opcode<=8'h4f) begin
       dest_index<=opcode[2:0];
       is_segment_mov<=1'b0;
@@ -333,7 +352,16 @@ module cpu8086_m5 (
      end
     end
     ST_MEM_RHI: if (mem_ready) begin
-     if (is_segment_mov) begin
+     if (is_stack_pop) begin
+      if (dest_index==3'd4) gpr[4]<={mem_rdata,mem_low};
+      else begin
+       gpr[dest_index]<={mem_rdata,mem_low};
+       gpr[4]<=gpr[4]+16'd2;
+      end
+      is_stack_pop<=1'b0;
+      seg_override_valid<=1'b0;
+      state<=ST_OPCODE;
+     end else if (is_segment_mov) begin
       // MOV Sreg,r/m16 consumes the memory word as the segment source.
       dest_value<={mem_rdata,mem_low};
       src_value<=16'h0000;
