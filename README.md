@@ -1,44 +1,71 @@
 # Intel 8086 Replica
 
-Educational, incremental SystemVerilog reconstruction of the programmer-visible 8086 architecture, with a modern CMOS-oriented implementation path.
+Educational, incremental SystemVerilog reconstruction of the programmer-visible
+8086 architecture, with a modern CMOS-oriented implementation path.
 
-> **Status: M4 integrated execution subset implemented; full 8086 compatibility remains in progress.** This is not a complete or cycle-accurate 8086 and does not reproduce the original HMOS transistor layout.
+> **Status:** M4 and M5 executable subsets are implemented and under regression.
+> This is not a complete or cycle-accurate 8086 and does not reproduce the
+> original HMOS transistor layout.
 
 ## Implemented RTL
 
 ### Execution and architectural state
-- 16-bit ALU: ADD/ADC/SUB/SBB, logic, INC/DEC, CMP and TEST.
-- Eight general registers with byte aliases, four segment registers, and masked FLAGS storage.
-- A word-register micro-operation execution datapath.
 
-### M2 — decode and addressing
-- ModR/M extraction and displacement classification.
-- 8086 base/index effective-address forms, direct disp16, disp8/disp16, DS/SS defaults, segment override and 20-bit physical address.
-- Bounded opcode decoder for selected MOV, ADD, SUB, CMP, AND, OR, XOR, register INC/DEC, NOP, short JMP and HLT encodings.
+- 16-bit and 8-bit ALUs: ADD/ADC/SUB/SBB, logic, INC/DEC, CMP and TEST.
+- Eight general registers with byte aliases, four segment registers, and masked
+  FLAGS storage.
+- Integrated M4 and M5 execution cores.
 
-### M3 — Bus Interface Unit
+### Decode and addressing
+
+- ModR/M extraction and 8086 base/index effective-address forms.
+- Direct disp16, disp8/disp16, DS/SS defaults, segment overrides and 20-bit
+  physical-address calculation.
+- Bounded opcode decoder for the documented instruction subset.
+
+### Bus Interface Unit
+
 - Six-byte instruction prefetch FIFO.
 - Abstract READY-aware T1/T2/T3/Tw/T4 transaction controller.
-- Segmented 20-bit physical-address calculation.
+- Byte-wide memory transaction interface; word transfers use two little-endian
+  byte transactions. Data accesses take priority over instruction prefetch.
 
-### M4 — integrated core
-- rtl/cpu8086_m4.sv: integrated fetch/decode/execute controller with IP updates and a six-byte prefetch queue.
-- Supports MOV r16,imm16, selected word register/register and memory/register operations, register INC/DEC, NOP, short relative JMP, HLT, and segment-override prefixes.
-- Byte-wide external memory interface; word transfers use two little-endian byte transactions.
-- Data memory requests take priority over instruction prefetch. Taken short branches flush stale prefetched bytes.
-- See docs/M4_INTEGRATION.md for the exact supported subset and limitations.
+### M5 integrated instruction subset
+
+- Byte and word MOV/register/memory operations, including MOV r8,imm8.
+- Byte/word ADD, SUB, CMP, AND, OR, XOR and immediate ALU groups.
+- MOV Sreg,r/m16 and MOV r/m16,Sreg.
+- General-register and segment-register PUSH/POP.
+- Original 8086 PUSH SP behavior (the decremented SP is stored) and POP SP
+  replacement behavior.
+- Near relative CALL/RET, all 16 conditional short branches, LOOP/LOOPZ/LOOPNZ,
+  JCXZ, NOP and HLT.
+- Segment override prefixes and deterministic READY wait-state handling.
+
+See [docs/M5_PLAN.md](docs/M5_PLAN.md) and
+[docs/M4_INTEGRATION.md](docs/M4_INTEGRATION.md) for the supported subset and
+verification boundaries.
 
 ## Verification
 
-Run make test with Icarus Verilog installed. The suite includes unit tests for the ALU, address calculation, prefetch FIFO, register file, FLAGS, ModR/M, effective address, opcode decoder, BIU and integrated M4 programs. GitHub Actions runs the same test target on pushes and pull requests.
+Run `make test` with Icarus Verilog and Python 3 installed. The suite includes
+unit tests, integrated M4/M5 machine-code tests, FLAGS and arithmetic boundary
+checks, stack and segment tests, and an independent Python reference-model
+comparison for a focused arithmetic/stack program.
 
-M4 is an executable integration subset, not complete 8086 compatibility. The external memory interface is an abstract byte transaction port, not a pin-accurate multiplexed 8086 bus.
+Run `make lint` with Verilator installed. GitHub Actions runs both targets on
+pushes and pull requests.
 
-## Not implemented yet
+## Not implemented / not claimed
 
-- Full 8086 opcode coverage, exact instruction timings and complete interrupt/exception behavior.
-- Byte-register execution and software-writable segment registers.
-- String instructions, shifts/rotates, multiply/divide, I/O and interrupt-controller integration.
-- Cycle-accurate external bus signals, full-ISA differential validation against an independent 8086 emulator, synthesis and physical-design signoff.
+- Full 8086 opcode coverage, exact instruction timings and complete
+  interrupt/exception behavior.
+- String instructions, shifts/rotates, multiply/divide, I/O and interrupt
+  controller integration.
+- Pin-accurate multiplexed bus behavior, exhaustive randomized differential
+  validation against a full independent 8086 emulator, synthesis and
+  physical-design signoff.
 
-The original Intel 8086 used an HMOS/NMOS-family process. A SKY130 implementation would be a modern CMOS architectural reimplementation, not a physical copy of the original chip.
+The original Intel 8086 used an HMOS/NMOS-family process. A SKY130
+implementation would be a modern CMOS architectural reimplementation, not a
+physical copy of the original chip.
