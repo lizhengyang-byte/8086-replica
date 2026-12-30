@@ -61,18 +61,21 @@ module cpu8086_m4 (
 
  modrm_decoder u_modrm(
   .modrm(modrm_latched), .mod(mod), .reg_field(reg_field), .rm_field(rm_field),
+  .is_register(), .is_memory(), .has_displacement(), .displacement_bytes(),
   .direct_address(direct_address)
  );
  effective_address_8086 u_ea(
   .mod(mod), .rm(rm_field), .displacement(displacement),
   .bx(gpr[3]), .bp(gpr[5]), .si(gpr[6]), .di(gpr[7]),
   .ds(ds), .ss(ss), .segment_override_valid(seg_override_valid),
-  .segment_override(override_segment), .physical_address(ea_physical)
+  .segment_override(override_segment), .effective_offset(), .selected_segment(),
+  .physical_address(ea_physical), .uses_stack_segment()
  );
  instruction_decoder_8086 u_decoder(
-  .opcode(opcode), .valid(decoder_valid),
+  .opcode(opcode), .valid(decoder_valid), .illegal_opcode(),
   .uses_modrm(decoder_uses_modrm), .direction(decoder_direction),
   .width(decoder_width), .alu_operation(decoded_alu_op),
+  .reg_write(), .flags_write(), .memory_read(), .memory_write(),
   .instruction_class(instruction_class)
  );
  alu16 u_alu(
@@ -114,7 +117,7 @@ module cpu8086_m4 (
  prefetch_queue u_prefetch(
   .clk(clk), .reset_n(reset_n), .flush(queue_flush),
   .push(queue_push), .push_data(mem_rdata), .pop(queue_pop),
-  .pop_data(queue_data), .empty(queue_empty), .full(queue_full)
+  .pop_data(queue_data), .empty(queue_empty), .full(queue_full), .count()
  );
 
  always_comb begin
