@@ -133,10 +133,16 @@ module tb_cpu8086_m5;
   memory[0]=8'hb8; memory[1]=8'h11; memory[2]=8'h11; // MOV AX,1111h
   memory[3]=8'h8e; memory[4]=8'hd8; // MOV DS,AX
   memory[5]=8'h8c; memory[6]=8'hdb; // MOV BX,DS
-  memory[7]=8'hf4;
+  memory[7]=8'h26; memory[8]=8'h8c; memory[9]=8'h1e;
+  memory[10]=8'h00; memory[11]=8'h01; // MOV ES:[0100],DS
+  memory[12]=8'h26; memory[13]=8'h8e; memory[14]=8'h06;
+  memory[15]=8'h00; memory[16]=8'h01; // MOV ES,ES:[0100]
+  memory[17]=8'hf4;
   reset_core(); wait_halt();
-  if (ds!==16'h1111 || bx!==16'h1111)
-   $fatal(1,"segment register move failed DS=%h BX=%h",ds,bx);
+  if (ds!==16'h1111 || es!==16'h1111 || bx!==16'h1111)
+   $fatal(1,"segment register move failed DS=%h ES=%h BX=%h",ds,es,bx);
+  if (memory[16'h0100]!==8'h11 || memory[16'h0101]!==8'h11)
+   $fatal(1,"segment memory transfer failed [%h,%h]",memory[16'h0100],memory[16'h0101]);
 
   $display("PASS tb_cpu8086_m5");
   $finish;
