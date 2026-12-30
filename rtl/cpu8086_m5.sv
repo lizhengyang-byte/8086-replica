@@ -57,7 +57,7 @@ module cpu8086_m5 (
  logic is_loop_instruction;
  logic is_imm_alu;
  logic is_near_call, is_near_ret;
- logic call_commit, ret_commit;
+ logic call_commit, ret_commit, pop_cs_commit;
  logic [15:0] call_target;
  logic branch_taken;
  logic [7:0] alu8_result;
@@ -186,7 +186,7 @@ module cpu8086_m5 (
     (state==ST_OPCODE || state==ST_IMM_LO || state==ST_IMM_HI ||
      state==ST_MODRM || state==ST_DISP_LO || state==ST_DISP_HI ||
      state==ST_JMP_DISP || state==ST_ALU_IMM_LO || state==ST_ALU_IMM_HI);
-  queue_flush=jump_commit || call_commit || ret_commit;
+  queue_flush=jump_commit || call_commit || ret_commit || pop_cs_commit;
  end
 
  prefetch_queue u_prefetch(
@@ -204,6 +204,8 @@ module cpu8086_m5 (
  assign jump_commit=(state==ST_JMP_DISP) && !queue_empty && branch_taken;
  assign call_commit=(state==ST_MEM_WHI) && is_near_call && mem_ready;
  assign ret_commit=(state==ST_MEM_RHI) && is_near_ret && mem_ready;
+ // POP CS changes the code-segment base; discard bytes prefetched under old CS.
+ assign pop_cs_commit=(state==ST_MEM_RHI) && is_segment_stack_pop && (segment_stack_index==2'd1) && mem_ready;
  assign jump_target=ip+16'd1+{{8{queue_data[7]}},queue_data};
 
  always_ff @(posedge clk or negedge reset_n) begin
