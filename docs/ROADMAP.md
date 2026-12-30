@@ -5,7 +5,7 @@
 - [x] M2: ModR/M decode, effective-address generation and bounded opcode decode.
 - [x] M3: micro-operation EU datapath and abstract READY-aware BIU transaction controller.
 - [x] M4: integrated fetch/decode/execute subset, IP updates, segment override prefixes, register ALU operations, short JMP, HLT, word memory operations and prefetch/data arbitration.
-- [ ] M5 (in progress): byte ALU and byte register/memory operations, MOV r8,imm8, segment-register transfers, immediate ALU groups, general-register PUSH/POP, near CALL/RET, conditional short branches and LOOP-family control flow are implemented. Broader edge-case coverage, differential testing, final lint and final acceptance remain.
+- [x] M5: bounded byte/word execution subset, segment-register transfers and stack operations, near CALL/RET, conditional short branches, LOOP-family control flow, focused independent differential check, and integrated M4/M5 Verilator lint accepted. This is not complete 8086 compatibility.
 - [ ] M6: pin-accurate bus protocol, cycle timing, synthesis and physical-design exploration.
 - [ ] M7: PDK signoff and shuttle/tapeout feasibility.
 
