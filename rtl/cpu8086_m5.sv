@@ -355,7 +355,7 @@ module cpu8086_m5 (
 
     ST_IMM_LO: if (queue_pop) begin
      if (is_byte_op) begin
-      gpr[dest_index[1:0]]<=write_reg_byte(gpr[dest_index[1:0]],dest_index,queue_data);
+      gpr[{1'b0,dest_index[1:0]}]<=write_reg_byte(gpr[{1'b0,dest_index[1:0]}],dest_index,queue_data);
       seg_override_valid<=1'b0;
       state<=ST_OPCODE;
      end else begin
@@ -401,7 +401,7 @@ module cpu8086_m5 (
      end else if (mod==2'b11) begin
       if (is_imm_alu) begin
        dest_index<=rm_field;
-       dest_value<=is_byte_op ? {8'h00,read_reg_byte(gpr[rm_field[1:0]],rm_field)} : gpr[rm_field];
+       dest_value<=is_byte_op ? {8'h00,read_reg_byte(gpr[{1'b0,rm_field[1:0]}],rm_field)} : gpr[rm_field];
        memory_destination<=1'b0;
        state<=ST_ALU_IMM_LO;
       end else if (is_segment_mov) begin
@@ -415,12 +415,12 @@ module cpu8086_m5 (
        end
       end else if (decoder_direction) begin
        dest_index<=reg_field; src_index<=rm_field;
-       dest_value<=decoder_width ? gpr[reg_field] : {8'h00,read_reg_byte(gpr[reg_field[1:0]],reg_field)};
-       src_value<=decoder_width ? gpr[rm_field] : {8'h00,read_reg_byte(gpr[rm_field[1:0]],rm_field)};
+       dest_value<=decoder_width ? gpr[reg_field] : {8'h00,read_reg_byte(gpr[{1'b0,reg_field[1:0]}],reg_field)};
+       src_value<=decoder_width ? gpr[rm_field] : {8'h00,read_reg_byte(gpr[{1'b0,rm_field[1:0]}],rm_field)};
       end else begin
        dest_index<=rm_field; src_index<=reg_field;
-       dest_value<=decoder_width ? gpr[rm_field] : {8'h00,read_reg_byte(gpr[rm_field[1:0]],rm_field)};
-       src_value<=decoder_width ? gpr[reg_field] : {8'h00,read_reg_byte(gpr[reg_field[1:0]],reg_field)};
+       dest_value<=decoder_width ? gpr[rm_field] : {8'h00,read_reg_byte(gpr[{1'b0,rm_field[1:0]}],rm_field)};
+       src_value<=decoder_width ? gpr[reg_field] : {8'h00,read_reg_byte(gpr[{1'b0,reg_field[1:0]}],reg_field)};
       end
       if (!is_imm_alu) begin
        memory_destination<=1'b0;
@@ -468,7 +468,7 @@ module cpu8086_m5 (
       if (is_segment_mov)
        writeback_word<=(reg_field==0)?es:(reg_field==1)?cs:(reg_field==2)?ss:ds;
       else
-       writeback_word<=is_byte_op ? {8'h00,read_reg_byte(gpr[reg_field[1:0]],reg_field)} : gpr[reg_field];
+       writeback_word<=is_byte_op ? {8'h00,read_reg_byte(gpr[{1'b0,reg_field[1:0]}],reg_field)} : gpr[reg_field];
       state<=ST_MEM_WLO;
      end else state<=ST_MEM_RLO;
     end
@@ -480,12 +480,12 @@ module cpu8086_m5 (
      end else if (is_byte_op) begin
       if (decoder_direction) begin
        dest_index<=reg_field;
-       dest_value<=read_reg_byte(gpr[reg_field[1:0]],reg_field);
+       dest_value<={8'h00,read_reg_byte(gpr[{1'b0,reg_field[1:0]}],reg_field)};
        src_value<={8'h00,mem_rdata};
        memory_destination<=1'b0;
       end else begin
        dest_value<={8'h00,mem_rdata};
-       src_value<={8'h00,read_reg_byte(gpr[reg_field[1:0]],reg_field)};
+       src_value<={8'h00,read_reg_byte(gpr[{1'b0,reg_field[1:0]}],reg_field)};
        memory_destination<=1'b1;
       end
       state<=ST_EXEC;
@@ -567,7 +567,7 @@ module cpu8086_m5 (
        state<=ST_OPCODE;
       end
      end else if (is_mov) begin
-      if (is_byte_op) gpr[dest_index[1:0]]<=write_reg_byte(gpr[dest_index[1:0]],dest_index,src_value[7:0]);
+      if (is_byte_op) gpr[{1'b0,dest_index[1:0]}]<=write_reg_byte(gpr[{1'b0,dest_index[1:0]}],dest_index,src_value[7:0]);
       else gpr[dest_index]<=src_value;
       seg_override_valid<=1'b0;
       state<=ST_OPCODE;
@@ -583,7 +583,7 @@ module cpu8086_m5 (
       end
      end else begin
       if (!is_cmp) begin
-       if (is_byte_op) gpr[dest_index[1:0]]<=write_reg_byte(gpr[dest_index[1:0]],dest_index,alu8_result);
+       if (is_byte_op) gpr[{1'b0,dest_index[1:0]}]<=write_reg_byte(gpr[{1'b0,dest_index[1:0]}],dest_index,alu8_result);
        else gpr[dest_index]<=alu_result;
       end
       seg_override_valid<=1'b0;
