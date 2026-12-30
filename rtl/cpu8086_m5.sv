@@ -24,29 +24,26 @@ module cpu8086_m5 (
  logic [7:0] opcode, imm_lo, disp_lo, modrm_latched;
  logic [1:0] mod;
  logic [2:0] reg_field, rm_field;
- logic is_register, is_memory, has_displacement, direct_address;
- logic [1:0] displacement_bytes;
+ logic direct_address;
  logic [15:0] gpr[0:7];
- logic [15:0] displacement, ea_offset, ea_segment;
+ logic [15:0] displacement;
  logic [19:0] ea_physical, data_address;
- logic uses_ss;
  logic seg_override_valid;
  logic [1:0] seg_override_sel;
  logic [15:0] override_segment;
- logic [2:0] dest_index, src_index;
+ logic [2:0] dest_index;
  logic [15:0] dest_value, src_value, writeback_word;
  logic [7:0] mem_low;
  logic [3:0] alu_op, decoded_alu_op;
  logic [15:0] alu_result;
  logic [11:0] alu_flags, flag_mask;
  logic [2:0] instruction_class;
- logic decoder_valid, decoder_illegal, decoder_uses_modrm;
+ logic decoder_valid, decoder_uses_modrm;
  logic decoder_direction, decoder_width;
- logic decoder_reg_write, decoder_flags_write, decoder_mem_read, decoder_mem_write;
  logic is_mov, is_cmp, memory_destination, is_segment_mov;
  logic [7:0] queue_data;
  logic queue_empty, queue_full, queue_push, queue_pop, queue_flush;
- logic [2:0] queue_count;
+
  logic fetch_active, data_active, jump_commit, flags_we;
  logic [15:0] jump_target;
  logic is_byte_op;
@@ -129,24 +126,18 @@ module cpu8086_m5 (
 
  modrm_decoder u_modrm(
   .modrm(modrm_latched), .mod(mod), .reg_field(reg_field), .rm_field(rm_field),
-  .is_register(is_register), .is_memory(is_memory),
-  .has_displacement(has_displacement), .displacement_bytes(displacement_bytes),
   .direct_address(direct_address)
  );
  effective_address_8086 u_ea(
   .mod(mod), .rm(rm_field), .displacement(displacement),
   .bx(gpr[3]), .bp(gpr[5]), .si(gpr[6]), .di(gpr[7]),
   .ds(ds), .ss(ss), .segment_override_valid(seg_override_valid),
-  .segment_override(override_segment), .effective_offset(ea_offset),
-  .selected_segment(ea_segment), .physical_address(ea_physical),
-  .uses_stack_segment(uses_ss)
+  .segment_override(override_segment), .physical_address(ea_physical)
  );
  instruction_decoder_8086 u_decoder(
-  .opcode(opcode), .valid(decoder_valid), .illegal_opcode(decoder_illegal),
+  .opcode(opcode), .valid(decoder_valid),
   .uses_modrm(decoder_uses_modrm), .direction(decoder_direction),
   .width(decoder_width), .alu_operation(decoded_alu_op),
-  .reg_write(decoder_reg_write), .flags_write(decoder_flags_write),
-  .memory_read(decoder_mem_read), .memory_write(decoder_mem_write),
   .instruction_class(instruction_class)
  );
  alu16 u_alu(
@@ -192,7 +183,7 @@ module cpu8086_m5 (
  prefetch_queue u_prefetch(
   .clk(clk), .reset_n(reset_n), .flush(queue_flush),
   .push(queue_push), .push_data(mem_rdata), .pop(queue_pop),
-  .pop_data(queue_data), .empty(queue_empty), .full(queue_full), .count(queue_count)
+  .pop_data(queue_data), .empty(queue_empty), .full(queue_full)
  );
 
  always_comb begin
@@ -213,7 +204,7 @@ module cpu8086_m5 (
    state<=ST_OPCODE; fetch_ip<=16'h0000; ip<=16'h0000;
    cs<=16'h0000; ds<=16'h0000; ss<=16'h0000; es<=16'h0000;
    opcode<=8'h00; imm_lo<=8'h00; disp_lo<=8'h00; displacement<=16'h0000;
-   modrm_latched<=8'h00; dest_index<=3'd0; src_index<=3'd0;
+   modrm_latched<=8'h00; dest_index<=3'd0;
    dest_value<=16'h0000; src_value<=16'h0000; writeback_word<=16'h0000;
    mem_low<=8'h00; data_address<=20'h00000; alu_op<=4'd0;
    is_mov<=1'b0; is_cmp<=1'b0; memory_destination<=1'b0; is_byte_op<=1'b0; is_segment_mov<=1'b0; is_stack_pop<=1'b0; is_segment_stack_pop<=1'b0; segment_stack_index<=2'd0; is_conditional_jump<=1'b0; is_loop_instruction<=1'b0; is_imm_alu<=1'b0; is_near_call<=1'b0; is_near_ret<=1'b0; call_target<=16'h0000;
@@ -406,11 +397,11 @@ module cpu8086_m5 (
        state<=ST_ALU_IMM_LO;
       end else if (is_segment_mov) begin
        if (decoder_direction) begin
-        dest_index<=reg_field; src_index<=rm_field;
+        dest_index<=reg_field;
         src_value<=gpr[rm_field];
         dest_value<=gpr[rm_field];
        end else begin
-        dest_index<=rm_field; src_index<=reg_field;
+        dest_index<=rm_field;
         src_value<= (reg_field==0)?es:(reg_field==1)?cs:(reg_field==2)?ss:ds;
        end
       end else if (decoder_direction) begin
