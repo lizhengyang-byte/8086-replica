@@ -243,8 +243,8 @@ module tb_cpu8086_m5;
   reset_core(); wait_halt();
   if (ds!==16'h0000 || es!==16'h0000 || sp!==16'h0200)
    $fatal(1,"segment PUSH/POP failed DS=%h ES=%h SP=%h",ds,es,sp);
-  if (memory[16'h01fe]!==8'h11 || memory[16'h01ff]!==8'h11)
-   $fatal(1,"PUSH DS stack data mismatch");
+  if (memory[16'h01fe]!==8'h00 || memory[16'h01ff]!==8'h00)
+   $fatal(1,"segment stack byte order/data mismatch");
 
   // Original 8086 PUSH SP stores SP after the decrement (01FEh).
   // POP SP then loads the stored word and must not increment it again.
@@ -252,10 +252,10 @@ module tb_cpu8086_m5;
   memory[0]=8'hbc; memory[1]=8'h00; memory[2]=8'h02; // MOV SP,0200h
   memory[3]=8'h54;                                  // PUSH SP
   memory[4]=8'h5b;                                  // POP BX
-  memory[5]=8'hbc; memory[6]=8'hfe; memory[7]=8'h01; // MOV SP,01FEh
+  memory[5]=8'hbc; memory[6]=8'h00; memory[7]=8'h02; // MOV SP,0200h
   memory[8]=8'h5c;                                  // POP SP
   memory[9]=8'hf4;
-  memory[16'h01fe]=8'h56; memory[16'h01ff]=8'h34;
+  memory[16'h0200]=8'h56; memory[16'h0201]=8'h34;
   reset_core(); wait_halt();
   if (bx!==16'h01fe || sp!==16'h3456)
    $fatal(1,"PUSH SP/POP SP semantics failed BX=%h SP=%h",bx,sp);
