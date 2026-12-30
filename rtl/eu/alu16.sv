@@ -18,14 +18,14 @@ module alu16 (
   nibble_a={1'b0,a[3:0]};nibble_b={1'b0,b[3:0]};
   case(op)
    ALU_ADD: begin wide={1'b0,a}+{1'b0,b};value=wide[15:0];is_arith=1;end
-   ALU_ADC: begin wide={1'b0,a}+{1'b0,b}+carry_in;value=wide[15:0];is_arith=1;end
+   ALU_ADC: begin wide={1'b0,a}+{1'b0,b}+{16'd0,carry_in};value=wide[15:0];is_arith=1;end
    ALU_SUB,ALU_CMP: begin
     wide={1'b0,a}-{1'b0,b};value=wide[15:0];is_arith=1;is_sub=1;
     signed_sub=$signed({a[15],a})-$signed({b[15],b});
    end
    ALU_SBB: begin
-    rhs_ext={1'b0,b}+carry_in;wide={1'b0,a}-rhs_ext;value=wide[15:0];
-    is_arith=1;is_sub=1;nibble_b={1'b0,b[3:0]}+carry_in;
+    rhs_ext={1'b0,b}+{16'd0,carry_in};wide={1'b0,a}-rhs_ext;value=wide[15:0];
+    is_arith=1;is_sub=1;nibble_b={1'b0,b[3:0]}+{4'd0,carry_in};
     signed_sub=$signed({a[15],a})-$signed({b[15],b})-carry_in;
    end
    ALU_AND,ALU_TEST:value=a&b;
@@ -40,7 +40,7 @@ module alu16 (
    if(is_sub) begin
     if(op==ALU_DEC) begin cf=(a==0);ofl=(a==16'h8000);end
     else begin
-     cf=({1'b0,a}<({1'b0,b}+((op==ALU_SBB)?carry_in:1'b0)));
+     cf=({1'b0,a}<({1'b0,b}+((op==ALU_SBB)?{16'd0,carry_in}:17'd0)));
      ofl=signed_sub[16]^signed_sub[15];
     end
     af=(nibble_a<nibble_b);
@@ -49,7 +49,7 @@ module alu16 (
     if(op==ALU_INC) ofl=(a==16'h7fff);
     else ofl=(~(a[15]^b[15]))&(a[15]^value[15]);
     if(op==ALU_INC) af=(a[3:0]==4'hf);
-    else af=({1'b0,a[3:0]}+{1'b0,b[3:0]}+((op==ALU_ADC)?carry_in:1'b0))>5'h0f;
+    else af=({1'b0,a[3:0]}+{1'b0,b[3:0]}+((op==ALU_ADC)?{4'd0,carry_in}:5'd0))>5'h0f;
    end
   end
   result=value;zf=(value==0);sf=value[15];pf=~^value[7:0];
