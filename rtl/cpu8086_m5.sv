@@ -515,7 +515,10 @@ module cpu8086_m5 (
      end else if (is_segment_stack_pop) begin
       case (segment_stack_index)
        2'd0: es<={mem_rdata,mem_low};
-       2'd1: cs<={mem_rdata,mem_low};
+       2'd1: begin
+        cs<={mem_rdata,mem_low};
+        fetch_ip<=ip; // restart prefetch at the next IP under the new CS base
+       end
        2'd2: ss<={mem_rdata,mem_low};
        default: ds<={mem_rdata,mem_low};
       endcase
