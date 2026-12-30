@@ -73,9 +73,10 @@ test-m5: | $(BUILD)
 test-differential: test-m5
 	python3 tests/reference_model.py
 
+# Only intentional unused intermediate bits and explicitly open output pins are suppressed.
 lint:
-	$(VERILATOR) --lint-only --Wall -Wno-UNUSEDSIGNAL --top-module cpu8086_m5 $(RTL)
-	$(VERILATOR) --lint-only --Wall -Wno-UNUSEDSIGNAL --top-module cpu8086_m4 $(RTL)
+	$(VERILATOR) --lint-only --Wall -Wno-UNUSEDSIGNAL -Wno-PINCONNECTEMPTY --top-module cpu8086_m5 $(RTL)
+	$(VERILATOR) --lint-only --Wall -Wno-UNUSEDSIGNAL -Wno-PINCONNECTEMPTY --top-module cpu8086_m4 $(RTL)
 
 clean:
 	rm -rf $(BUILD)
