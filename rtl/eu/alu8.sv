@@ -11,12 +11,12 @@ module alu8 (
   ALU_AND=4,ALU_OR=5,ALU_XOR=6,ALU_NOT=7,ALU_INC=8,ALU_DEC=9,
   ALU_CMP=10,ALU_TEST=11;
  logic [8:0] wide,rhs_ext;
- logic signed [8:0] signed_sub;
+ logic [1:0] signed_sub_signs;
  logic [4:0] nibble_a,nibble_b;
  logic [7:0] value;
  logic is_arith,is_sub,cf,pf,af,zf,sf,ofl;
  always_comb begin
-  wide=9'd0; rhs_ext={1'b0,b}; signed_sub=9'sd0; value=8'd0;
+  wide=9'd0; rhs_ext={1'b0,b}; signed_sub_signs=2'b00; value=8'd0;
   is_arith=1'b0; is_sub=1'b0;
   cf=1'b0; pf=1'b0; af=1'b0; zf=1'b0; sf=1'b0; ofl=1'b0;
   nibble_a={1'b0,a[3:0]}; nibble_b={1'b0,b[3:0]};
@@ -25,12 +25,12 @@ module alu8 (
    ALU_ADC: begin wide={1'b0,a}+{1'b0,b}+{8'd0,carry_in}; value=wide[7:0]; is_arith=1'b1; end
    ALU_SUB,ALU_CMP: begin
     wide={1'b0,a}-{1'b0,b}; value=wide[7:0]; is_arith=1'b1; is_sub=1'b1;
-    signed_sub=$signed({a[7],a})-$signed({b[7],b});
+    signed_sub_signs=($signed({a[7],a})-$signed({b[7],b})) >>> 7;
    end
    ALU_SBB: begin
     rhs_ext={1'b0,b}+{8'd0,carry_in}; wide={1'b0,a}-rhs_ext; value=wide[7:0];
     is_arith=1'b1; is_sub=1'b1; nibble_b={1'b0,b[3:0]}+{4'd0,carry_in};
-    signed_sub=$signed({a[7],a})-$signed({b[7],b})-carry_in;
+    signed_sub_signs=($signed({a[7],a})-$signed({b[7],b})-$signed({8'd0,carry_in})) >>> 7;
    end
    ALU_AND,ALU_TEST: value=a&b;
    ALU_OR: value=a|b;
@@ -45,7 +45,7 @@ module alu8 (
     if(op==ALU_DEC) begin cf=(a==8'h00); ofl=(a==8'h80); end
     else begin
      cf=({1'b0,a}<({1'b0,b}+((op==ALU_SBB)?{8'd0,carry_in}:9'd0)));
-     ofl=signed_sub[8]^signed_sub[7];
+     ofl=signed_sub_signs[1]^signed_sub_signs[0];
     end
     af=(nibble_a<nibble_b);
    end else begin
