@@ -159,6 +159,21 @@ module tb_cpu8086_m5;
   if (memory[16'h01fe]!==8'h34 || memory[16'h01ff]!==8'h12)
    $fatal(1,"PUSH stack byte order/address failed [%h,%h]",memory[16'h01fe],memory[16'h01ff]);
 
+  // Conditional short branches: JZ taken skips MOV AX,0; JNZ not taken
+  // must fall through and execute MOV CX,5678h.
+  for (i=0;i<64;i=i+1) memory[i]=8'h00;
+  memory[0]=8'hb8; memory[1]=8'h01; memory[2]=8'h00; // MOV AX,1
+  memory[3]=8'hbb; memory[4]=8'h01; memory[5]=8'h00; // MOV BX,1
+  memory[6]=8'h39; memory[7]=8'hd8;                 // CMP AX,BX
+  memory[8]=8'h74; memory[9]=8'h03;                 // JZ +3
+  memory[10]=8'hb8; memory[11]=8'h00; memory[12]=8'h00; // skipped MOV AX,0
+  memory[13]=8'h75; memory[14]=8'h03;               // JNZ +3 (not taken)
+  memory[15]=8'hb9; memory[16]=8'h78; memory[17]=8'h56; // MOV CX,5678h
+  memory[18]=8'hf4;
+  reset_core(); wait_halt();
+  if (ax!==16'h0001 || bx!==16'h0001 || cx!==16'h5678)
+   $fatal(1,"conditional branch test failed AX=%h BX=%h CX=%h",ax,bx,cx);
+
   $display("PASS tb_cpu8086_m5");
   $finish;
  end
