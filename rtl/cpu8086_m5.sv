@@ -52,6 +52,7 @@ module cpu8086_m5 (
  logic is_byte_op;
  logic is_stack_pop;
  logic is_conditional_jump;
+ logic is_loop_instruction;
  logic branch_taken;
  logic [7:0] alu8_result;
  logic [11:0] alu8_flags;
@@ -99,6 +100,10 @@ module cpu8086_m5 (
     8'h7d: branch_taken=flags[7] == flags[11];              // JGE
     8'h7e: branch_taken=flags[6] || (flags[7] != flags[11]); // JLE
     8'h7f: branch_taken=!flags[6] && (flags[7] == flags[11]); // JG
+    8'he0: branch_taken=(gpr[1]!=16'd1) && !flags[6]; // LOOPNZ/LOOPNE
+    8'he1: branch_taken=(gpr[1]!=16'd1) && flags[6];  // LOOPZ/LOOPE
+    8'he2: branch_taken=(gpr[1]!=16'd1);              // LOOP
+    8'he3: branch_taken=(gpr[1]==16'd0);              // JCXZ
     default: branch_taken=1'b0;
    endcase
   end
@@ -201,7 +206,7 @@ module cpu8086_m5 (
    modrm_latched<=8'h00; dest_index<=3'd0; src_index<=3'd0;
    dest_value<=16'h0000; src_value<=16'h0000; writeback_word<=16'h0000;
    mem_low<=8'h00; data_address<=20'h00000; alu_op<=4'd0;
-   is_mov<=1'b0; is_cmp<=1'b0; memory_destination<=1'b0; is_byte_op<=1'b0; is_segment_mov<=1'b0; is_stack_pop<=1'b0; is_conditional_jump<=1'b0;
+   is_mov<=1'b0; is_cmp<=1'b0; memory_destination<=1'b0; is_byte_op<=1'b0; is_segment_mov<=1'b0; is_stack_pop<=1'b0; is_conditional_jump<=1'b0; is_loop_instruction<=1'b0;
    seg_override_valid<=1'b0; seg_override_sel<=2'd0;
    halted<=1'b0; illegal_opcode<=1'b0;
    for (integer i=0; i<8; i=i+1) gpr[i]<=16'h0000;
@@ -268,9 +273,11 @@ module cpu8086_m5 (
       state<=ST_OPCODE;
      end else if (opcode==8'heb) begin
       is_conditional_jump<=1'b0;
+      is_loop_instruction<=1'b0;
       state<=ST_JMP_DISP;
-     end else if (opcode>=8'h70 && opcode<=8'h7f) begin
+     end else if ((opcode>=8'h70 && opcode<=8'h7f) || (opcode>=8'he0 && opcode<=8'he3)) begin
       is_conditional_jump<=1'b1;
+      is_loop_instruction<=(opcode!=8'he3);
       state<=ST_JMP_DISP;
      end else if (opcode==8'hf4) begin
       halted<=1'b1;
@@ -471,6 +478,8 @@ module cpu8086_m5 (
       ip<=jump_target;
       fetch_ip<=jump_target;
      end
+     if (is_loop_instruction) gpr[1]<=gpr[1]-16'd1;
+     is_loop_instruction<=1'b0;
      is_conditional_jump<=1'b0;
      seg_override_valid<=1'b0;
      state<=ST_OPCODE;
