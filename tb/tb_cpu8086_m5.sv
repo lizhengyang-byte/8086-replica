@@ -203,6 +203,25 @@ module tb_cpu8086_m5;
   if (memory[16'h01fe]!==8'h06 || memory[16'h01ff]!==8'h00)
    $fatal(1,"CALL return-address push failed [%h,%h]",memory[16'h01fe],memory[16'h01ff]);
 
+  // Immediate ALU groups: byte register ADD, sign-extended word SUB,
+  // word memory ADD with imm16, and byte memory ADD with imm8.
+  for (i=0;i<64;i=i+1) memory[i]=8'h00;
+  memory[16'h0102]=8'h01;
+  memory[0]=8'hb8; memory[1]=8'h01; memory[2]=8'h00; // MOV AX,1
+  memory[3]=8'h80; memory[4]=8'hc0; memory[5]=8'h02; // ADD AL,2
+  memory[6]=8'h83; memory[7]=8'he8; memory[8]=8'h01; // SUB AX,1 (signext imm8)
+  memory[9]=8'h89; memory[10]=8'h06; memory[11]=8'h00; memory[12]=8'h01; // MOV [0100],AX
+  memory[13]=8'h81; memory[14]=8'h06; memory[15]=8'h00; memory[16]=8'h01;
+  memory[17]=8'h34; memory[18]=8'h12; // ADD word [0100],1234h
+  memory[19]=8'h80; memory[20]=8'h06; memory[21]=8'h02; memory[22]=8'h01;
+  memory[23]=8'h05; // ADD byte [0102],5
+  memory[24]=8'h8b; memory[25]=8'h1e; memory[26]=8'h00; memory[27]=8'h01; // MOV BX,[0100]
+  memory[28]=8'h8a; memory[29]=8'h0e; memory[30]=8'h02; memory[31]=8'h01; // MOV CL,[0102]
+  memory[32]=8'hf4;
+  reset_core(); wait_halt();
+  if (ax!==16'h0002 || bx!==16'h1236 || cx!==16'h0006)
+   $fatal(1,"immediate ALU group test failed AX=%h BX=%h CX=%h",ax,bx,cx);
+
   $display("PASS tb_cpu8086_m5");
   $finish;
  end
