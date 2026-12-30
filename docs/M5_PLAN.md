@@ -51,12 +51,22 @@
 - Complete 8086 instruction coverage, interrupts, string operations, I/O,
   cycle-accurate timing, and physical-design signoff are out of scope.
 
-## M5 acceptance gates
+## M5 acceptance result
+
+<badge>Accepted bounded M5 subset</badge>
+
+All defined M5 acceptance gates passed on commit `1ad07307fc7ab355e27167e186982536da280cf8`:
 
 - Segment and general-register stack operations pass integrated machine-code
-  tests, including original 8086 PUSH SP and POP SP behavior.
+  tests, including original 8086 PUSH SP and POP SP behavior. POP CS is also
+  tested for prefetch flush and restart at the new CS:IP.
 - Byte/word arithmetic and FLAGS boundary tests pass.
-- Segment override/default addressing and READY wait-state tests pass.
+- Segment override/default addressing and deterministic READY wait-state tests pass.
 - The independent reference-model comparison passes.
-- The final GitHub Actions run reports both `make test` and `make lint`
-  successful on the same commit.
+- GitHub Actions run `52675921067` passed `make test` and strict integrated
+  Verilator lint for both M5 and M4 tops on this commit. No Verilator warnings
+  were emitted; only intentional unused-bit and open-pin diagnostics are
+  excluded by the lint command.
+
+Acceptance applies only to the documented bounded M5 instruction subset. It
+is not a claim of complete 8086 ISA, cycle, pin, or physical compatibility.
