@@ -43,7 +43,7 @@ module cpu8086_m5 (
  logic decoder_valid, decoder_illegal, decoder_uses_modrm;
  logic decoder_direction, decoder_width;
  logic decoder_reg_write, decoder_flags_write, decoder_mem_read, decoder_mem_write;
- logic is_mov, is_cmp, memory_destination;
+ logic is_mov, is_cmp, memory_destination, is_segment_mov;
  logic [7:0] queue_data;
  logic queue_empty, queue_full, queue_push, queue_pop, queue_flush;
  logic [2:0] queue_count;
@@ -173,7 +173,7 @@ module cpu8086_m5 (
    modrm_latched<=8'h00; dest_index<=3'd0; src_index<=3'd0;
    dest_value<=16'h0000; src_value<=16'h0000; writeback_word<=16'h0000;
    mem_low<=8'h00; data_address<=20'h00000; alu_op<=4'd0;
-   is_mov<=1'b0; is_cmp<=1'b0; memory_destination<=1'b0; is_byte_op<=1'b0;
+   is_mov<=1'b0; is_cmp<=1'b0; memory_destination<=1'b0; is_byte_op<=1'b0; is_segment_mov<=1'b0;
    seg_override_valid<=1'b0; seg_override_sel<=2'd0;
    halted<=1'b0; illegal_opcode<=1'b0;
    for (integer i=0; i<8; i=i+1) gpr[i]<=16'h0000;
@@ -201,12 +201,12 @@ module cpu8086_m5 (
       // MOV r8, imm8: B0-B3 target low bytes, B4-B7 target high bytes.
       dest_index<=opcode[2:0];
       is_byte_op<=1'b1;
-      is_mov<=1'b1; is_cmp<=1'b0; memory_destination<=1'b0;
+      is_mov<=1'b1; is_cmp<=1'b0; memory_destination<=1'b0; is_segment_mov<=1'b0;
       state<=ST_IMM_LO;
      end else if (opcode>=8'hb8 && opcode<=8'hbf) begin
       dest_index<=opcode[2:0];
       is_byte_op<=1'b0;
-      is_mov<=1'b1; is_cmp<=1'b0; memory_destination<=1'b0;
+      is_mov<=1'b1; is_cmp<=1'b0; memory_destination<=1'b0; is_segment_mov<=1'b0;
       state<=ST_IMM_LO;
      end else if (opcode>=8'h40 && opcode<=8'h4f) begin
       dest_index<=opcode[2:0];
@@ -226,6 +226,7 @@ module cpu8086_m5 (
       state<=ST_HALT;
      end else if (decoder_valid && decoder_uses_modrm) begin
       is_byte_op<=!decoder_width;
+      is_segment_mov<=(opcode==8'h8c || opcode==8'h8e);
       is_mov<=(instruction_class==3'd1);
       is_cmp<=(decoded_alu_op==4'd10);
       alu_op<=decoded_alu_op;
@@ -258,8 +259,19 @@ module cpu8086_m5 (
      state<=ST_MODRM_DECODE;
     end
     ST_MODRM_DECODE: begin
-     if (mod==2'b11) begin
-      if (decoder_direction) begin
+     if (is_segment_mov && (reg_field>3 || (opcode==8'h8e && reg_field==1))) begin
+      illegal_opcode<=1'b1;
+      state<=ST_TRAP;
+     end else if (mod==2'b11) begin
+      if (is_segment_mov) begin
+       if (decoder_direction) begin
+        dest_index<=reg_field; src_index<=rm_field;
+        src_value<=gpr[rm_field];
+       end else begin
+        dest_index<=rm_field; src_index<=reg_field;
+        src_value<= (reg_field==0)?es:(reg_field==1)?cs:(reg_field==2)?ss:ds;
+       end
+      end else if (decoder_direction) begin
        dest_index<=reg_field; src_index<=rm_field;
        dest_value<=decoder_width ? gpr[reg_field] : {8'h00,read_reg_byte(gpr[reg_field[1:0]],reg_field)};
        src_value<=decoder_width ? gpr[rm_field] : {8'h00,read_reg_byte(gpr[rm_field[1:0]],rm_field)};
@@ -292,7 +304,10 @@ module cpu8086_m5 (
     ST_MEM_PREP: begin
      data_address<=ea_physical;
      if (is_mov && !decoder_direction) begin
-      writeback_word<=is_byte_op ? {8'h00,read_reg_byte(gpr[reg_field[1:0]],reg_field)} : gpr[reg_field];
+      if (is_segment_mov)
+       writeback_word<=(reg_field==0)?es:(reg_field==1)?cs:(reg_field==2)?ss:ds;
+      else
+       writeback_word<=is_byte_op ? {8'h00,read_reg_byte(gpr[reg_field[1:0]],reg_field)} : gpr[reg_field];
       state<=ST_MEM_WLO;
      end else state<=ST_MEM_RLO;
     end
@@ -318,8 +333,8 @@ module cpu8086_m5 (
     ST_MEM_RHI: if (mem_ready) begin
      if (decoder_direction) begin
       dest_index<=reg_field;
-      dest_value<=gpr[reg_field];
-      src_value<={mem_rdata,mem_low};
+      dest_value<={mem_rdata,mem_low};
+      src_value<=16'h0000;
       memory_destination<=1'b0;
      end else begin
       dest_value<={mem_rdata,mem_low};
@@ -330,7 +345,22 @@ module cpu8086_m5 (
     end
 
     ST_EXEC: begin
-     if (is_mov) begin
+     if (is_segment_mov) begin
+      if (decoder_direction) begin
+       case(reg_field[1:0])
+        2'd0: es<=dest_value;
+        2'd2: ss<=dest_value;
+        2'd3: ds<=dest_value;
+        default: begin illegal_opcode<=1'b1; state<=ST_TRAP; end
+       endcase
+      end else begin
+       gpr[dest_index]<=src_value;
+      end
+      if (!(decoder_direction && reg_field==1)) begin
+       seg_override_valid<=1'b0;
+       state<=ST_OPCODE;
+      end
+     end else if (is_mov) begin
       if (is_byte_op) gpr[dest_index[1:0]]<=write_reg_byte(gpr[dest_index[1:0]],dest_index,src_value[7:0]);
       else gpr[dest_index]<=src_value;
       seg_override_valid<=1'b0;
