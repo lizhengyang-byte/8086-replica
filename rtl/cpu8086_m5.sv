@@ -391,8 +391,10 @@ module cpu8086_m5 (
        dest_value<=decoder_width ? gpr[rm_field] : {8'h00,read_reg_byte(gpr[rm_field[1:0]],rm_field)};
        src_value<=decoder_width ? gpr[reg_field] : {8'h00,read_reg_byte(gpr[reg_field[1:0]],reg_field)};
       end
-      memory_destination<=1'b0;
-      state<=ST_EXEC;
+      if (!is_imm_alu) begin
+       memory_destination<=1'b0;
+       state<=ST_EXEC;
+      end
      end else if (mod==2'b01 || mod==2'b10 || direct_address) begin
       state<=ST_DISP_LO;
      end else if (is_imm_alu) begin
