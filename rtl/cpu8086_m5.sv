@@ -405,11 +405,11 @@ module cpu8086_m5 (
         src_value<= (reg_field==0)?es:(reg_field==1)?cs:(reg_field==2)?ss:ds;
        end
       end else if (decoder_direction) begin
-       dest_index<=reg_field; src_index<=rm_field;
+       dest_index<=reg_field;
        dest_value<=decoder_width ? gpr[reg_field] : {8'h00,read_reg_byte(gpr[{1'b0,reg_field[1:0]}],reg_field)};
        src_value<=decoder_width ? gpr[rm_field] : {8'h00,read_reg_byte(gpr[{1'b0,rm_field[1:0]}],rm_field)};
       end else begin
-       dest_index<=rm_field; src_index<=reg_field;
+       dest_index<=rm_field;
        dest_value<=decoder_width ? gpr[rm_field] : {8'h00,read_reg_byte(gpr[{1'b0,rm_field[1:0]}],rm_field)};
        src_value<=decoder_width ? gpr[reg_field] : {8'h00,read_reg_byte(gpr[{1'b0,reg_field[1:0]}],reg_field)};
       end
