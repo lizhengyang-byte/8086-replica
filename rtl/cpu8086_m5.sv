@@ -183,7 +183,7 @@ module cpu8086_m5 (
   queue_pop=!queue_empty &&
     (state==ST_OPCODE || state==ST_IMM_LO || state==ST_IMM_HI ||
      state==ST_MODRM || state==ST_DISP_LO || state==ST_DISP_HI ||
-     state==ST_JMP_DISP);
+     state==ST_JMP_DISP || state==ST_ALU_IMM_LO || state==ST_ALU_IMM_HI);
   queue_flush=jump_commit || call_commit || ret_commit;
  end
 
