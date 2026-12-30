@@ -239,9 +239,13 @@ module tb_cpu8086_m5;
   memory[18]=8'h1f;                                 // POP DS
   memory[19]=8'h16;                                 // PUSH SS
   memory[20]=8'h07;                                 // POP ES
-  memory[21]=8'hf4;
+  memory[21]=8'h1e;                                 // PUSH DS
+  memory[22]=8'h17;                                 // POP SS
+  memory[23]=8'h06;                                 // PUSH ES
+  memory[24]=8'h0f;                                 // POP CS (8086)
+  memory[25]=8'hf4;
   reset_core(); wait_halt();
-  if (ds!==16'h0000 || es!==16'h0000 || sp!==16'h0200)
+  if (cs!==16'h0000 || ds!==16'h0000 || ss!==16'h0000 || es!==16'h0000 || sp!==16'h0200)
    $fatal(1,"segment PUSH/POP failed DS=%h ES=%h SP=%h",ds,es,sp);
   if (memory[16'h01fe]!==8'h00 || memory[16'h01ff]!==8'h00)
    $fatal(1,"segment stack byte order/data mismatch");
