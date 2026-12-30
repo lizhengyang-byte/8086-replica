@@ -197,8 +197,16 @@ module cpu8086_m5 (
        default: seg_override_sel<=2'd3;
       endcase
       state<=ST_OPCODE;
+     end else if (opcode>=8'hb0 && opcode<=8'hb7) begin
+      // MOV r8, imm8: B0-B3 target low bytes, B4-B7 target high bytes.
+      dest_index<=opcode[2:0];
+      is_byte_op<=1'b1;
+      is_mov<=1'b1; is_cmp<=1'b0; memory_destination<=1'b0;
+      state<=ST_IMM_LO;
      end else if (opcode>=8'hb8 && opcode<=8'hbf) begin
       dest_index<=opcode[2:0];
+      is_byte_op<=1'b0;
+      is_mov<=1'b1; is_cmp<=1'b0; memory_destination<=1'b0;
       state<=ST_IMM_LO;
      end else if (opcode>=8'h40 && opcode<=8'h4f) begin
       dest_index<=opcode[2:0];
@@ -230,8 +238,14 @@ module cpu8086_m5 (
     end
 
     ST_IMM_LO: if (queue_pop) begin
-     imm_lo<=queue_data;
-     state<=ST_IMM_HI;
+     if (is_byte_op) begin
+      gpr[dest_index[1:0]]<=write_reg_byte(gpr[dest_index[1:0]],dest_index,queue_data);
+      seg_override_valid<=1'b0;
+      state<=ST_OPCODE;
+     end else begin
+      imm_lo<=queue_data;
+      state<=ST_IMM_HI;
+     end
     end
     ST_IMM_HI: if (queue_pop) begin
      gpr[dest_index]<={queue_data,imm_lo};
