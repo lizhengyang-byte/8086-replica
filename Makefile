@@ -2,13 +2,13 @@ IVERILOG ?= iverilog
 VVP ?= vvp
 VERILATOR ?= verilator
 BUILD := build
-RTL := rtl/eu/alu16.sv rtl/eu/register_file_8086.sv rtl/eu/flags_register.sv \
+RTL := rtl/eu/alu8.sv rtl/eu/alu16.sv rtl/eu/register_file_8086.sv rtl/eu/flags_register.sv \
        rtl/eu/eu_execution_unit.sv rtl/biu/segmented_address.sv \
        rtl/biu/prefetch_queue.sv rtl/biu/biu_bus_controller.sv \
        rtl/decode/modrm_decoder.sv rtl/decode/effective_address_8086.sv \
        rtl/decode/instruction_decoder_8086.sv rtl/cpu8086_m4.sv
 
-.PHONY: all test test-alu test-address test-queue test-regfile test-flags \
+.PHONY: all test test-alu8 test-alu test-address test-queue test-regfile test-flags \
         test-modrm test-ea test-decoder test-biu test-eu test-m4 lint clean
 
 all: test
@@ -16,7 +16,11 @@ all: test
 $(BUILD):
 	mkdir -p $(BUILD)
 
-test: test-alu test-address test-queue test-regfile test-flags test-modrm test-ea test-decoder test-biu test-eu test-m4
+test: test-alu8 test-alu test-address test-queue test-regfile test-flags test-modrm test-ea test-decoder test-biu test-eu test-m4
+
+test-alu8: | $(BUILD)
+	$(IVERILOG) -g2012 -Wall -s tb_alu8 -o $(BUILD)/tb_alu8 $(RTL) tb/tb_alu8.sv
+	$(VVP) $(BUILD)/tb_alu8
 
 test-alu: | $(BUILD)
 	$(IVERILOG) -g2012 -Wall -s tb_alu16 -o $(BUILD)/tb_alu16 $(RTL) tb/tb_alu16.sv
