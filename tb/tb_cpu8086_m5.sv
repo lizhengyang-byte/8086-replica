@@ -8,7 +8,7 @@ module tb_cpu8086_m5;
  integer wait_counter=0;
  logic [15:0] ax,bx,cx,dx,sp,bp,si,di,ip,cs,ds,ss,es,flags;
  logic [7:0] memory [0:65535];
- integer i, cycles;
+ integer i, cycles, snapshot_fd;
 
  always #5 clk=~clk;
  assign mem_ready = !stall_enable || (wait_counter==0);
@@ -221,6 +221,55 @@ module tb_cpu8086_m5;
   reset_core(); wait_halt();
   if (ax!==16'h0002 || bx!==16'h1236 || cx!==16'h0006)
    $fatal(1,"immediate ALU group test failed AX=%h BX=%h CX=%h",ax,bx,cx);
+
+
+  // Segment-register stack operations: PUSH/POP ES, CS, SS and DS.
+  // Also verifies stack traffic always uses SS:SP and little-endian words.
+  for (i=0;i<64;i=i+1) memory[i]=8'h00;
+  memory[0]=8'hbc; memory[1]=8'h00; memory[2]=8'h02; // MOV SP,0200h
+  memory[3]=8'hb8; memory[4]=8'h11; memory[5]=8'h11; // MOV AX,1111h
+  memory[6]=8'h8e; memory[7]=8'hd8;                 // MOV DS,AX
+  memory[8]=8'h1e;                                  // PUSH DS
+  memory[9]=8'hb8; memory[10]=8'h00; memory[11]=8'h00;
+  memory[12]=8'h8e; memory[13]=8'hd8;               // MOV DS,AX
+  memory[14]=8'h07;                                 // POP ES
+  memory[15]=8'h06;                                 // PUSH ES
+  memory[16]=8'h07;                                 // POP ES
+  memory[17]=8'h0e;                                 // PUSH CS
+  memory[18]=8'h1f;                                 // POP DS
+  memory[19]=8'h16;                                 // PUSH SS
+  memory[20]=8'h07;                                 // POP ES
+  memory[21]=8'hf4;
+  reset_core(); wait_halt();
+  if (ds!==16'h0000 || es!==16'h0000 || sp!==16'h0200)
+   $fatal(1,"segment PUSH/POP failed DS=%h ES=%h SP=%h",ds,es,sp);
+  if (memory[16'h01fe]!==8'h00 || memory[16'h01ff]!==8'h00)
+   $fatal(1,"segment stack byte order/data mismatch");
+
+  // Independent-reference differential scenario: ADD overflow, PUSH/POP,
+  // 8086 PUSH SP quirk, and POP SP replacement semantics.
+  for (i=0;i<64;i=i+1) memory[i]=8'h00;
+  memory[0]=8'hbc; memory[1]=8'h00; memory[2]=8'h02; // MOV SP,0200h
+  memory[3]=8'hb8; memory[4]=8'hff; memory[5]=8'h7f; // MOV AX,7FFFh
+  memory[6]=8'hb9; memory[7]=8'h01; memory[8]=8'h00; // MOV CX,1
+  memory[9]=8'h01; memory[10]=8'hc8;                // ADD AX,CX => 8000h
+  memory[11]=8'h50;                                 // PUSH AX
+  memory[12]=8'h5b;                                 // POP BX
+  memory[13]=8'h54;                                 // PUSH SP (stores 01FEh)
+  memory[14]=8'h5a;                                 // POP DX
+  memory[15]=8'hbc; memory[16]=8'h00; memory[17]=8'h02; // MOV SP,0200h
+  memory[18]=8'h5c;                                 // POP SP
+  memory[19]=8'hf4;
+  memory[16'h0200]=8'h56; memory[16'h0201]=8'h34;
+  reset_core(); wait_halt();
+  if (ax!==16'h8000 || bx!==16'h8000 || dx!==16'h01fe || sp!==16'h3456)
+   $fatal(1,"differential scenario failed AX=%h BX=%h DX=%h SP=%h",ax,bx,dx,sp);
+  snapshot_fd=$fopen("build/m5_rtl_state.txt","w");
+  if (snapshot_fd==0) $fatal(1,"cannot open RTL snapshot");
+  $fdisplay(snapshot_fd,"%04h %04h %04h %04h %04h %04h %04h %04h %04h %04h %04h %04h %04h %04h",
+   ax,bx,cx,dx,sp,bp,si,di,ip,cs,ds,ss,es,flags);
+  $fdisplay(snapshot_fd,"%02h %02h %02h %02h",memory[16'h01fe],memory[16'h01ff],memory[16'h0200],memory[16'h0201]);
+  $fclose(snapshot_fd);
 
   $display("PASS tb_cpu8086_m5");
   $finish;

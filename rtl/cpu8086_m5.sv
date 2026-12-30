@@ -51,6 +51,8 @@ module cpu8086_m5 (
  logic [15:0] jump_target;
  logic is_byte_op;
  logic is_stack_pop;
+ logic is_segment_stack_pop;
+ logic [1:0] segment_stack_index;
  logic is_conditional_jump;
  logic is_loop_instruction;
  logic is_imm_alu;
@@ -212,7 +214,7 @@ module cpu8086_m5 (
    modrm_latched<=8'h00; dest_index<=3'd0; src_index<=3'd0;
    dest_value<=16'h0000; src_value<=16'h0000; writeback_word<=16'h0000;
    mem_low<=8'h00; data_address<=20'h00000; alu_op<=4'd0;
-   is_mov<=1'b0; is_cmp<=1'b0; memory_destination<=1'b0; is_byte_op<=1'b0; is_segment_mov<=1'b0; is_stack_pop<=1'b0; is_conditional_jump<=1'b0; is_loop_instruction<=1'b0; is_imm_alu<=1'b0; is_near_call<=1'b0; is_near_ret<=1'b0; call_target<=16'h0000;
+   is_mov<=1'b0; is_cmp<=1'b0; memory_destination<=1'b0; is_byte_op<=1'b0; is_segment_mov<=1'b0; is_stack_pop<=1'b0; is_segment_stack_pop<=1'b0; segment_stack_index<=2'd0; is_conditional_jump<=1'b0; is_loop_instruction<=1'b0; is_imm_alu<=1'b0; is_near_call<=1'b0; is_near_ret<=1'b0; call_target<=16'h0000;
    seg_override_valid<=1'b0; seg_override_sel<=2'd0;
    halted<=1'b0; illegal_opcode<=1'b0;
    for (integer i=0; i<8; i=i+1) gpr[i]<=16'h0000;
@@ -254,10 +256,37 @@ module cpu8086_m5 (
       is_mov<=1'b0; is_cmp<=1'b0; is_segment_mov<=1'b0;
       is_stack_pop<=1'b0; memory_destination<=1'b0;
       state<=ST_MODRM;
+     end else if (opcode==8'h06 || opcode==8'h0e || opcode==8'h16 || opcode==8'h1e) begin
+      // PUSH ES/CS/SS/DS through SS:SP.
+      case (opcode)
+       8'h06: writeback_word<=es;
+       8'h0e: writeback_word<=cs;
+       8'h16: writeback_word<=ss;
+       default: writeback_word<=ds;
+      endcase
+      gpr[4]<=gpr[4]-16'd2;
+      data_address<={ss,4'b0000}+{4'b0000,(gpr[4]-16'd2)};
+      is_byte_op<=1'b0; is_mov<=1'b0; is_cmp<=1'b0;
+      memory_destination<=1'b0; is_segment_mov<=1'b0; is_stack_pop<=1'b0; is_segment_stack_pop<=1'b0;
+      seg_override_valid<=1'b0;
+      state<=ST_MEM_WLO;
+     end else if (opcode==8'h07 || opcode==8'h0f || opcode==8'h17 || opcode==8'h1f) begin
+      // POP ES/CS/SS/DS; 0F is POP CS on the original 8086.
+      case (opcode)
+       8'h07: segment_stack_index<=2'd0;
+       8'h0f: segment_stack_index<=2'd1;
+       8'h17: segment_stack_index<=2'd2;
+       default: segment_stack_index<=2'd3;
+      endcase
+      data_address<={ss,4'b0000}+{4'b0000,gpr[4]};
+      is_byte_op<=1'b0; is_mov<=1'b0; is_cmp<=1'b0;
+      memory_destination<=1'b0; is_segment_mov<=1'b0; is_stack_pop<=1'b0; is_segment_stack_pop<=1'b1;
+      seg_override_valid<=1'b0;
+      state<=ST_MEM_RLO;
      end else if (opcode>=8'h50 && opcode<=8'h57) begin
-      // PUSH r16: snapshot the source before decrementing SP.
+      // 8086 PUSH SP stores the decremented value of SP.
       dest_index<=opcode[2:0];
-      writeback_word<=gpr[opcode[2:0]];
+      writeback_word<=(opcode[2:0]==3'd4) ? (gpr[4]-16'd2) : gpr[opcode[2:0]];
       gpr[4]<=gpr[4]-16'd2;
       data_address<={ss,4'b0000}+{4'b0000,(gpr[4]-16'd2)};
       is_byte_op<=1'b0; is_mov<=1'b0; is_cmp<=1'b0;
@@ -479,6 +508,17 @@ module cpu8086_m5 (
        gpr[4]<=gpr[4]+16'd2;
       end
       is_stack_pop<=1'b0;
+      seg_override_valid<=1'b0;
+      state<=ST_OPCODE;
+     end else if (is_segment_stack_pop) begin
+      case (segment_stack_index)
+       2'd0: es<={mem_rdata,mem_low};
+       2'd1: cs<={mem_rdata,mem_low};
+       2'd2: ss<={mem_rdata,mem_low};
+       default: ds<={mem_rdata,mem_low};
+      endcase
+      gpr[4]<=gpr[4]+16'd2;
+      is_segment_stack_pop<=1'b0;
       seg_override_valid<=1'b0;
       state<=ST_OPCODE;
      end else begin
