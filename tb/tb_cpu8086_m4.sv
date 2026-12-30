@@ -3,13 +3,23 @@ module tb_cpu8086_m4;
  logic mem_req, mem_we;
  logic [19:0] mem_addr;
  logic [7:0] mem_wdata, mem_rdata;
- logic mem_ready=1, halted, illegal_opcode;
+ logic mem_ready, halted, illegal_opcode;
+ logic stall_enable=1'b1;
+ integer wait_counter=0;
  logic [15:0] ax,bx,cx,dx,sp,bp,si,di,ip,cs,ds,ss,es,flags;
  logic [7:0] memory [0:65535];
  integer i, cycles;
 
  always #5 clk=~clk;
+ assign mem_ready = !stall_enable || (wait_counter==0);
  assign mem_rdata=memory[mem_addr[15:0]];
+ always @(posedge clk) begin
+  if (!reset_n) wait_counter<=0;
+  else if (stall_enable) begin
+   if (mem_req && mem_ready) wait_counter<=2;
+   else if (wait_counter>0) wait_counter<=wait_counter-1;
+  end
+ end
  always @(posedge clk)
   if (mem_req && mem_we && mem_ready)
    memory[mem_addr[15:0]]<=mem_wdata;
@@ -69,6 +79,24 @@ module tb_cpu8086_m4;
    $fatal(1,"direct memory ALU test failed AX=%h BX=%h CX=%h",ax,bx,cx);
   if (memory[16'h0100]!==8'h03 || memory[16'h0101]!==8'h00)
    $fatal(1,"memory read-modify-write failed [%h,%h]",memory[16'h0100],memory[16'h0101]);
+
+  // ModR/M base+index with disp8, then BP-based addressing (SS default).
+  for (i=0;i<64;i=i+1) memory[i]=8'h00;
+  memory[0]=8'hb8; memory[1]=8'hef; memory[2]=8'hbe; // MOV AX,BEEFh
+  memory[3]=8'hbb; memory[4]=8'h00; memory[5]=8'h02; // MOV BX,0200h
+  memory[6]=8'hbe; memory[7]=8'h10; memory[8]=8'h00; // MOV SI,0010h
+  memory[9]=8'h89; memory[10]=8'h40; memory[11]=8'h04; // MOV [BX+SI+4],AX
+  memory[12]=8'h8b; memory[13]=8'h48; memory[14]=8'h04; // MOV CX,[BX+SI+4]
+  memory[15]=8'hbd; memory[16]=8'h00; memory[17]=8'h03; // MOV BP,0300h
+  memory[18]=8'h89; memory[19]=8'h46; memory[20]=8'h02; // MOV [BP+2],AX
+  memory[21]=8'h8b; memory[22]=8'h4e; memory[23]=8'h02; // MOV CX,[BP+2]
+  memory[24]=8'hf4;
+  reset_core(); wait_halt();
+  if (ax!==16'hbeef || bx!==16'h0200 || si!==16'h0010 || bp!==16'h0300 || cx!==16'hbeef)
+   $fatal(1,"ModR/M addressing test failed AX=%h BX=%h SI=%h BP=%h CX=%h",ax,bx,si,bp,cx);
+  if (memory[16'h0214]!==8'hef || memory[16'h0215]!==8'hbe ||
+      memory[16'h0302]!==8'hef || memory[16'h0303]!==8'hbe)
+   $fatal(1,"effective address store failed");
 
   $display("PASS tb_cpu8086_m4");
   $finish;
