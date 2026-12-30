@@ -51,6 +51,8 @@ module cpu8086_m5 (
  logic [15:0] jump_target;
  logic is_byte_op;
  logic is_stack_pop;
+ logic is_conditional_jump;
+ logic branch_taken;
  logic [7:0] alu8_result;
  logic [11:0] alu8_flags;
 
@@ -76,6 +78,31 @@ module cpu8086_m5 (
    else write_reg_byte[15:8]=new_value;
   end
  endfunction
+
+ always_comb begin
+  branch_taken=1'b1;
+  if (is_conditional_jump) begin
+   case (opcode)
+    8'h70: branch_taken=flags[11];                         // JO
+    8'h71: branch_taken=!flags[11];                        // JNO
+    8'h72: branch_taken=flags[0];                          // JB/JC
+    8'h73: branch_taken=!flags[0];                         // JAE/JNC
+    8'h74: branch_taken=flags[6];                          // JE/JZ
+    8'h75: branch_taken=!flags[6];                         // JNE/JNZ
+    8'h76: branch_taken=flags[0] || flags[6];              // JBE
+    8'h77: branch_taken=!flags[0] && !flags[6];            // JA
+    8'h78: branch_taken=flags[7];                          // JS
+    8'h79: branch_taken=!flags[7];                         // JNS
+    8'h7a: branch_taken=flags[2];                          // JP
+    8'h7b: branch_taken=!flags[2];                         // JNP
+    8'h7c: branch_taken=flags[7] != flags[11];              // JL
+    8'h7d: branch_taken=flags[7] == flags[11];              // JGE
+    8'h7e: branch_taken=flags[6] || (flags[7] != flags[11]); // JLE
+    8'h7f: branch_taken=!flags[6] && (flags[7] == flags[11]); // JG
+    default: branch_taken=1'b0;
+   endcase
+  end
+ end
 
  assign ax=gpr[0]; assign cx=gpr[1]; assign dx=gpr[2]; assign bx=gpr[3];
  assign sp=gpr[4]; assign bp=gpr[5]; assign si=gpr[6]; assign di=gpr[7];
@@ -163,7 +190,7 @@ module cpu8086_m5 (
   if (alu_op==4'd8 || alu_op==4'd9) flag_mask=12'h8d4;
  end
 
- assign jump_commit=(state==ST_JMP_DISP) && !queue_empty;
+ assign jump_commit=(state==ST_JMP_DISP) && !queue_empty && branch_taken;
  assign jump_target=ip+16'd1+{{8{queue_data[7]}},queue_data};
 
  always_ff @(posedge clk or negedge reset_n) begin
@@ -174,7 +201,7 @@ module cpu8086_m5 (
    modrm_latched<=8'h00; dest_index<=3'd0; src_index<=3'd0;
    dest_value<=16'h0000; src_value<=16'h0000; writeback_word<=16'h0000;
    mem_low<=8'h00; data_address<=20'h00000; alu_op<=4'd0;
-   is_mov<=1'b0; is_cmp<=1'b0; memory_destination<=1'b0; is_byte_op<=1'b0; is_segment_mov<=1'b0; is_stack_pop<=1'b0;
+   is_mov<=1'b0; is_cmp<=1'b0; memory_destination<=1'b0; is_byte_op<=1'b0; is_segment_mov<=1'b0; is_stack_pop<=1'b0; is_conditional_jump<=1'b0;
    seg_override_valid<=1'b0; seg_override_sel<=2'd0;
    halted<=1'b0; illegal_opcode<=1'b0;
    for (integer i=0; i<8; i=i+1) gpr[i]<=16'h0000;
@@ -240,6 +267,10 @@ module cpu8086_m5 (
       seg_override_valid<=1'b0;
       state<=ST_OPCODE;
      end else if (opcode==8'heb) begin
+      is_conditional_jump<=1'b0;
+      state<=ST_JMP_DISP;
+     end else if (opcode>=8'h70 && opcode<=8'h7f) begin
+      is_conditional_jump<=1'b1;
       state<=ST_JMP_DISP;
      end else if (opcode==8'hf4) begin
       halted<=1'b1;
@@ -436,8 +467,11 @@ module cpu8086_m5 (
     end
 
     ST_JMP_DISP: if (queue_pop) begin
-     ip<=jump_target;
-     fetch_ip<=jump_target;
+     if (jump_commit) begin
+      ip<=jump_target;
+      fetch_ip<=jump_target;
+     end
+     is_conditional_jump<=1'b0;
      seg_override_valid<=1'b0;
      state<=ST_OPCODE;
     end
