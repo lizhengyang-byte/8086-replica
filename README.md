@@ -38,7 +38,7 @@ M4 is an executable integration subset, not complete 8086 compatibility. The ext
 
 - Full 8086 opcode coverage, exact instruction timings and complete interrupt/exception behavior.
 - Byte-register execution and software-writable segment registers.
-- Stack, CALL/RET, conditional branches, string instructions, shifts/rotates, multiply/divide, I/O and interrupt-controller integration.
-- Cycle-accurate external bus signals, differential validation against independent 8086 references, synthesis and physical-design signoff.
+- String instructions, shifts/rotates, multiply/divide, I/O and interrupt-controller integration.
+- Cycle-accurate external bus signals, full-ISA differential validation against an independent 8086 emulator, synthesis and physical-design signoff.
 
 The original Intel 8086 used an HMOS/NMOS-family process. A SKY130 implementation would be a modern CMOS architectural reimplementation, not a physical copy of the original chip.
