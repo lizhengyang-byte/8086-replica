@@ -37,7 +37,7 @@ module tb_biu_bus_interface_8086;
   write_data=16'hCAFE; start=1; tick(); start=0;
   if(!ale || bhe_n || ad[0]!==1'b1 || a_hi_s!==4'h0) $fatal(1,"odd upper byte address");
   tick();
-  if(wr_n || rd_n || den_n || !dt_r || m_io) $fatal(1,"write IO controls");
+  if(wr_n || !rd_n || den_n || !dt_r || m_io) $fatal(1,"write IO controls");
   if(ad!==16'hCAFE) $fatal(1,"write data drive");
   tick(); tick(); tick();
   if(!done || busy) $fatal(1,"write completion");
