@@ -17,7 +17,7 @@ module cpu8086_m5 (
   ST_MODRM=4, ST_MODRM_DECODE=5, ST_DISP_LO=6, ST_DISP_HI=7,
   ST_MEM_PREP=8, ST_MEM_RLO=9, ST_MEM_RHI=10, ST_EXEC=11,
   ST_MEM_WLO=12, ST_MEM_WHI=13, ST_JMP_DISP=14,
-  ST_HALT=15, ST_TRAP=16;
+  ST_HALT=15, ST_TRAP=16, ST_ALU_IMM_LO=17, ST_ALU_IMM_HI=18;
 
  logic [4:0] state;
  logic [15:0] fetch_ip;
@@ -53,6 +53,7 @@ module cpu8086_m5 (
  logic is_stack_pop;
  logic is_conditional_jump;
  logic is_loop_instruction;
+ logic is_imm_alu;
  logic is_near_call, is_near_ret;
  logic call_commit, ret_commit;
  logic [15:0] call_target;
@@ -211,7 +212,7 @@ module cpu8086_m5 (
    modrm_latched<=8'h00; dest_index<=3'd0; src_index<=3'd0;
    dest_value<=16'h0000; src_value<=16'h0000; writeback_word<=16'h0000;
    mem_low<=8'h00; data_address<=20'h00000; alu_op<=4'd0;
-   is_mov<=1'b0; is_cmp<=1'b0; memory_destination<=1'b0; is_byte_op<=1'b0; is_segment_mov<=1'b0; is_stack_pop<=1'b0; is_conditional_jump<=1'b0; is_loop_instruction<=1'b0; is_near_call<=1'b0; is_near_ret<=1'b0; call_target<=16'h0000;
+   is_mov<=1'b0; is_cmp<=1'b0; memory_destination<=1'b0; is_byte_op<=1'b0; is_segment_mov<=1'b0; is_stack_pop<=1'b0; is_conditional_jump<=1'b0; is_loop_instruction<=1'b0; is_imm_alu<=1'b0; is_near_call<=1'b0; is_near_ret<=1'b0; call_target<=16'h0000;
    seg_override_valid<=1'b0; seg_override_sel<=2'd0;
    halted<=1'b0; illegal_opcode<=1'b0;
    for (integer i=0; i<8; i=i+1) gpr[i]<=16'h0000;
@@ -246,6 +247,13 @@ module cpu8086_m5 (
       is_byte_op<=1'b0;
       is_mov<=1'b1; is_cmp<=1'b0; memory_destination<=1'b0; is_segment_mov<=1'b0;
       state<=ST_IMM_LO;
+     end else if (opcode==8'h80 || opcode==8'h81 || opcode==8'h82 || opcode==8'h83) begin
+      // Immediate ALU groups: 80/82 r/m8,imm8; 81 r/m16,imm16; 83 r/m16,signext imm8.
+      is_imm_alu<=1'b1;
+      is_byte_op<=(opcode==8'h80 || opcode==8'h82);
+      is_mov<=1'b0; is_cmp<=1'b0; is_segment_mov<=1'b0;
+      is_stack_pop<=1'b0; memory_destination<=1'b0;
+      state<=ST_MODRM;
      end else if (opcode>=8'h50 && opcode<=8'h57) begin
       // PUSH r16: snapshot the source before decrementing SP.
       dest_index<=opcode[2:0];
@@ -343,11 +351,29 @@ module cpu8086_m5 (
      state<=ST_MODRM_DECODE;
     end
     ST_MODRM_DECODE: begin
+     if (is_imm_alu) begin
+      case (reg_field)
+       3'd0: alu_op<=4'd0; // ADD
+       3'd1: alu_op<=4'd5; // OR
+       3'd2: alu_op<=4'd1; // ADC
+       3'd3: alu_op<=4'd3; // SBB
+       3'd4: alu_op<=4'd4; // AND
+       3'd5: alu_op<=4'd2; // SUB
+       3'd6: alu_op<=4'd6; // XOR
+       default: alu_op<=4'd10; // CMP
+      endcase
+      is_cmp<=(reg_field==3'd7);
+     end
      if (is_segment_mov && (reg_field>3 || (opcode==8'h8e && reg_field==1))) begin
       illegal_opcode<=1'b1;
       state<=ST_TRAP;
      end else if (mod==2'b11) begin
-      if (is_segment_mov) begin
+      if (is_imm_alu) begin
+       dest_index<=rm_field;
+       dest_value<=is_byte_op ? {8'h00,read_reg_byte(gpr[rm_field[1:0]],rm_field)} : gpr[rm_field];
+       memory_destination<=1'b0;
+       state<=ST_ALU_IMM_LO;
+      end else if (is_segment_mov) begin
        if (decoder_direction) begin
         dest_index<=reg_field; src_index<=rm_field;
         src_value<=gpr[rm_field];
@@ -369,6 +395,8 @@ module cpu8086_m5 (
       state<=ST_EXEC;
      end else if (mod==2'b01 || mod==2'b10 || direct_address) begin
       state<=ST_DISP_LO;
+     end else if (is_imm_alu) begin
+      state<=ST_ALU_IMM_LO;
      end else begin
       state<=ST_MEM_PREP;
      end
@@ -378,12 +406,27 @@ module cpu8086_m5 (
      disp_lo<=queue_data;
      if (mod==2'b01) begin
       displacement<={{8{queue_data[7]}},queue_data};
-      state<=ST_MEM_PREP;
+      state<=is_imm_alu ? ST_ALU_IMM_LO : ST_MEM_PREP;
      end else state<=ST_DISP_HI;
     end
     ST_DISP_HI: if (queue_pop) begin
      displacement<={queue_data,disp_lo};
-     state<=ST_MEM_PREP;
+     state<=is_imm_alu ? ST_ALU_IMM_LO : ST_MEM_PREP;
+    end
+
+    ST_ALU_IMM_LO: if (queue_pop) begin
+     if (opcode==8'h81) begin
+      imm_lo<=queue_data;
+      state<=ST_ALU_IMM_HI;
+     end else begin
+      if (is_byte_op) src_value<={8'h00,queue_data};
+      else src_value<={{8{queue_data[7]}},queue_data}; // opcode 83 sign extension
+      state<=(mod==2'b11) ? ST_EXEC : ST_MEM_PREP;
+     end
+    end
+    ST_ALU_IMM_HI: if (queue_pop) begin
+     src_value<={queue_data,imm_lo};
+     state<=(mod==2'b11) ? ST_EXEC : ST_MEM_PREP;
     end
 
     ST_MEM_PREP: begin
@@ -397,7 +440,11 @@ module cpu8086_m5 (
      end else state<=ST_MEM_RLO;
     end
     ST_MEM_RLO: if (mem_ready) begin
-     if (is_byte_op) begin
+     if (is_imm_alu && is_byte_op) begin
+      dest_value<={8'h00,mem_rdata};
+      memory_destination<=1'b1;
+      state<=ST_EXEC;
+     end else if (is_byte_op) begin
       if (decoder_direction) begin
        dest_index<=reg_field;
        dest_value<=read_reg_byte(gpr[reg_field[1:0]],reg_field);
@@ -433,8 +480,10 @@ module cpu8086_m5 (
       seg_override_valid<=1'b0;
       state<=ST_OPCODE;
      end else begin
-      if (is_segment_mov) begin
-       // MOV Sreg,r/m16 consumes the memory word as the segment source.
+      if (is_imm_alu) begin
+       dest_value<={mem_rdata,mem_low};
+       memory_destination<=1'b1;
+      end else if (is_segment_mov) begin
        dest_value<={mem_rdata,mem_low};
        src_value<=16'h0000;
        memory_destination<=1'b0;
@@ -490,12 +539,14 @@ module cpu8086_m5 (
        else gpr[dest_index]<=alu_result;
       end
       seg_override_valid<=1'b0;
+      is_imm_alu<=1'b0;
       state<=ST_OPCODE;
      end
     end
 
     ST_MEM_WLO: if (mem_ready) begin
      if (is_byte_op) begin
+      is_imm_alu<=1'b0;
       seg_override_valid<=1'b0;
       state<=ST_OPCODE;
      end else begin
@@ -504,6 +555,7 @@ module cpu8086_m5 (
      end
     end
     ST_MEM_WHI: if (mem_ready) begin
+     is_imm_alu<=1'b0;
      if (is_near_call) begin
       ip<=call_target;
       fetch_ip<=call_target;
