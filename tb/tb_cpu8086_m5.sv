@@ -144,6 +144,21 @@ module tb_cpu8086_m5;
   if (memory[16'h0100]!==8'h11 || memory[16'h0101]!==8'h11)
    $fatal(1,"segment memory transfer failed [%h,%h]",memory[16'h0100],memory[16'h0101]);
 
+  // PUSH/POP r16 use the SS:SP stack, little-endian word order,
+  // and restore SP after a balanced push/pop pair.
+  for (i=0;i<64;i=i+1) memory[i]=8'h00;
+  memory[0]=8'hbc; memory[1]=8'h00; memory[2]=8'h02; // MOV SP,0200h
+  memory[3]=8'hb8; memory[4]=8'h34; memory[5]=8'h12; // MOV AX,1234h
+  memory[6]=8'h50;                                  // PUSH AX
+  memory[7]=8'hb8; memory[8]=8'h00; memory[9]=8'h00; // MOV AX,0000h
+  memory[10]=8'h5b;                                 // POP BX
+  memory[11]=8'hf4;
+  reset_core(); wait_halt();
+  if (ax!==16'h0000 || bx!==16'h1234 || sp!==16'h0200)
+   $fatal(1,"PUSH/POP register test failed AX=%h BX=%h SP=%h",ax,bx,sp);
+  if (memory[16'h01fe]!==8'h34 || memory[16'h01ff]!==8'h12)
+   $fatal(1,"PUSH stack byte order/address failed [%h,%h]",memory[16'h01fe],memory[16'h01ff]);
+
   $display("PASS tb_cpu8086_m5");
   $finish;
  end
