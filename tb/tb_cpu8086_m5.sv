@@ -174,6 +174,21 @@ module tb_cpu8086_m5;
   if (ax!==16'h0001 || bx!==16'h0001 || cx!==16'h5678)
    $fatal(1,"conditional branch test failed AX=%h BX=%h CX=%h",ax,bx,cx);
 
+  // LOOP decrements CX and branches while the post-decrement value is
+  // nonzero. JCXZ branches without changing CX.
+  for (i=0;i<64;i=i+1) memory[i]=8'h00;
+  memory[0]=8'hb9; memory[1]=8'h03; memory[2]=8'h00; // MOV CX,3
+  memory[3]=8'hb8; memory[4]=8'h00; memory[5]=8'h00; // MOV AX,0
+  memory[6]=8'h40;                                 // INC AX
+  memory[7]=8'he2; memory[8]=8'hfd;               // LOOP -3
+  memory[9]=8'he3; memory[10]=8'h03;              // JCXZ +3
+  memory[11]=8'hbb; memory[12]=8'h00; memory[13]=8'h00; // skipped MOV BX,0
+  memory[14]=8'hbb; memory[15]=8'h34; memory[16]=8'h12; // MOV BX,1234h
+  memory[17]=8'hf4;
+  reset_core(); wait_halt();
+  if (ax!==16'h0003 || cx!==16'h0000 || bx!==16'h1234)
+   $fatal(1,"LOOP/JCXZ test failed AX=%h CX=%h BX=%h",ax,cx,bx);
+
   $display("PASS tb_cpu8086_m5");
   $finish;
  end
