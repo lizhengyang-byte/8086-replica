@@ -128,6 +128,16 @@ module tb_cpu8086_m5;
   if (ax!==16'h2211 || bx!==16'h4433)
    $fatal(1,"MOV r8,imm8 failed AX=%h BX=%h",ax,bx);
 
+  // MOV DS,AX and MOV BX,DS (8E/8C segment-register forms).
+  for (i=0;i<32;i=i+1) memory[i]=8'h00;
+  memory[0]=8'hb8; memory[1]=8'h11; memory[2]=8'h11; // MOV AX,1111h
+  memory[3]=8'h8e; memory[4]=8'hd8; // MOV DS,AX
+  memory[5]=8'h8c; memory[6]=8'hdb; // MOV BX,DS
+  memory[7]=8'hf4;
+  reset_core(); wait_halt();
+  if (ds!==16'h1111 || bx!==16'h1111)
+   $fatal(1,"segment register move failed DS=%h BX=%h",ds,bx);
+
   $display("PASS tb_cpu8086_m5");
   $finish;
  end
