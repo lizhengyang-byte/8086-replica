@@ -44,7 +44,7 @@ def set_add_flags(a, b, result):
     value = result & MASK
     flags = 0x0002
     flags |= int(result > MASK)                    # CF
-    flags |= ((~(value.bit_count()) & 1) << 2)    # PF: even parity low byte
+    flags |= ((~((value & 0xFF).bit_count()) & 1) << 2)    # PF: even parity low byte
     flags |= (int((a & 0xF) + (b & 0xF) > 0xF) << 4)
     flags |= (int(value == 0) << 6)
     flags |= (((value >> 15) & 1) << 7)
