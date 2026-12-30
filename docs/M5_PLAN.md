@@ -1,20 +1,27 @@
 # M5 — byte execution and architectural expansion
 
-## Current status
+## Implemented slices
 
-M5 has started. The first implementation slice adds an 8-bit ALU primitive (rtl/eu/alu8.sv) with the same FLAGS bit positions as the existing 16-bit ALU, plus a directed regression (tb/tb_alu8.sv) included in make test.
+1. Standalone 8-bit ALU (rtl/eu/alu8.sv) with 8086 FLAGS bit positions and directed tests (tb/tb_alu8.sv).
+2. Separate integrated M5 core (rtl/cpu8086_m5.sv) with byte-width register and memory operations: byte MOV, ADD, SUB, CMP, AND, OR and XOR.
+3. Byte register mapping for AL/CL/DL/BL and AH/CH/DH/BH, preserving the untouched half of the containing 16-bit register.
+4. Immediate byte loads MOV r8,imm8 (B0-B7).
+5. Segment-register transfers MOV Sreg,r/m16 and MOV r/m16,Sreg (8E/8C), including register and memory forms. Loading CS through 8E is rejected; segment override is used in the memory-transfer regression.
 
-This ALU primitive is not yet connected to the CPU execution path. The M5 integration work must not be considered complete until byte-register and byte-memory instructions execute correctly through the integrated core.
+## Verification
 
-## Planned implementation order
+- Standalone ALU8 tests are part of make test.
+- Integrated byte-operation and immediate-byte tests are in tb/tb_cpu8086_m5.sv.
+- Segment-register register/memory transfer tests and ES override coverage are in the same integrated testbench.
+- Latest GitHub Actions run for the segment-transfer test commit is pending at time of writing; do not treat this slice as accepted until CI succeeds.
 
-1. Integrate byte-width decode and ALU selection into the CPU.
-2. Implement AL/CL/DL/BL and AH/CH/DH/BH register reads and masked writes.
-3. Implement byte MOV and byte ADD/SUB/CMP/AND/OR/XOR for register and memory operands, including one-byte memory transactions and correct 8-bit flags.
-4. Add MOV segment-register forms and writable segment-register state, with CS writes constrained to architecturally valid control-transfer behavior.
-5. Add PUSH/POP and CALL/RET with SS:SP stack addressing.
-6. Add conditional short branches and LOOP-family control flow with FLAGS tests.
-7. Add broader directed regression, wait-state regression, and differential execution checks against a trusted 8086-compatible reference.
+## Remaining work
+
+1. Expand byte operations and immediate ALU groups (80/82).
+2. Complete segment-register edge cases and segment-default behavior.
+3. Implement PUSH/POP and CALL/RET with SS:SP stack addressing.
+4. Implement conditional short branches and LOOP-family control flow.
+5. Add more directed regression, bus wait-state coverage, and differential execution checks against a trusted 8086-compatible reference.
 
 ## Verification gates
 
@@ -23,4 +30,4 @@ This ALU primitive is not yet connected to the CPU execution path. The M5 integr
 - Byte operations must preserve the untouched half of a 16-bit register.
 - Byte memory operations must issue exactly one data-byte transaction.
 - FLAGS must use 8-bit sign/overflow semantics for byte operations.
-- M5 is not complete until make test passes on CI and the supported subset is documented precisely.
+- M5 is not complete until all integrated regressions pass on CI and the supported subset is documented precisely.
