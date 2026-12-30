@@ -178,6 +178,7 @@ module cpu8086_m4 (
       is_mov<=1'b0; is_cmp<=1'b0; memory_destination<=1'b0;
       state<=ST_EXEC;
      end else if (opcode==8'h90) begin
+      // A segment override applies to exactly one following instruction.
       seg_override_valid<=1'b0;
       state<=ST_OPCODE;
      end else if (opcode==8'heb) begin
