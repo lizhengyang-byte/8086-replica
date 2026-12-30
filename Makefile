@@ -70,13 +70,18 @@ test-m5: | $(BUILD)
 	$(IVERILOG) -g2012 -Wall -s tb_cpu8086_m5 -o $(BUILD)/tb_m5 $(RTL) tb/tb_cpu8086_m5.sv
 	$(VVP) $(BUILD)/tb_m5
 
-test-m6-bus: | $(BUILD)\n\t$(IVERILOG) -g2012 -Wall -s tb_biu_bus_interface_8086 -o $(BUILD)/tb_m6_bus $(RTL) tb/tb_biu_bus_interface_8086.sv\n\t$(VVP) $(BUILD)/tb_m6_bus\n\ntest-differential: test-m5
+test-m6-bus: | $(BUILD)
+	$(IVERILOG) -g2012 -Wall -s tb_biu_bus_interface_8086 -o $(BUILD)/tb_m6_bus $(RTL) tb/tb_biu_bus_interface_8086.sv
+	$(VVP) $(BUILD)/tb_m6_bus
+
+test-differential: test-m5
 	python3 tests/reference_model.py
 
 # Only intentional unused intermediate bits and explicitly open output pins are suppressed.
 lint:
 	$(VERILATOR) --lint-only --Wall -Wno-UNUSEDSIGNAL -Wno-PINCONNECTEMPTY --top-module cpu8086_m5 $(RTL)
-	$(VERILATOR) --lint-only --Wall -Wno-UNUSEDSIGNAL -Wno-PINCONNECTEMPTY --top-module cpu8086_m4 $(RTL)\n\t$(VERILATOR) --lint-only --Wall -Wno-UNUSEDSIGNAL -Wno-PINCONNECTEMPTY --top-module biu_bus_interface_8086 $(RTL)
+	$(VERILATOR) --lint-only --Wall -Wno-UNUSEDSIGNAL -Wno-PINCONNECTEMPTY --top-module cpu8086_m4 $(RTL)
+	$(VERILATOR) --lint-only --Wall -Wno-UNUSEDSIGNAL -Wno-PINCONNECTEMPTY --top-module biu_bus_interface_8086 $(RTL)
 
 clean:
 	rm -rf $(BUILD)
