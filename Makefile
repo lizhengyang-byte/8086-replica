@@ -74,7 +74,8 @@ test-differential: test-m5
 	python3 tests/reference_model.py
 
 lint:
-	$(VERILATOR) --lint-only --Wall -Wno-fatal $(RTL)
+	$(VERILATOR) --lint-only --Wall -Wno-fatal --top-module cpu8086_m5 $(RTL)
+	$(VERILATOR) --lint-only --Wall -Wno-fatal --top-module cpu8086_m4 $(RTL)
 
 clean:
 	rm -rf $(BUILD)
