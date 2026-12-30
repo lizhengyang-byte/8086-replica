@@ -210,6 +210,7 @@ module cpu8086_m5 (
       state<=ST_IMM_LO;
      end else if (opcode>=8'h40 && opcode<=8'h4f) begin
       dest_index<=opcode[2:0];
+      is_segment_mov<=1'b0;
       dest_value<=gpr[opcode[2:0]];
       src_value<=16'h0000;
       alu_op<=opcode[3] ? 4'd9 : 4'd8;
@@ -267,6 +268,7 @@ module cpu8086_m5 (
        if (decoder_direction) begin
         dest_index<=reg_field; src_index<=rm_field;
         src_value<=gpr[rm_field];
+        dest_value<=gpr[rm_field];
        end else begin
         dest_index<=rm_field; src_index<=reg_field;
         src_value<= (reg_field==0)?es:(reg_field==1)?cs:(reg_field==2)?ss:ds;
@@ -348,9 +350,9 @@ module cpu8086_m5 (
      if (is_segment_mov) begin
       if (decoder_direction) begin
        case(reg_field[1:0])
-        2'd0: es<=dest_value;
-        2'd2: ss<=dest_value;
-        2'd3: ds<=dest_value;
+        2'd0: es<=(mod==2'b11)?src_value:dest_value;
+        2'd2: ss<=(mod==2'b11)?src_value:dest_value;
+        2'd3: ds<=(mod==2'b11)?src_value:dest_value;
         default: begin illegal_opcode<=1'b1; state<=ST_TRAP; end
        endcase
       end else begin
