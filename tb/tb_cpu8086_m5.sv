@@ -250,6 +250,20 @@ module tb_cpu8086_m5;
   if (memory[16'h01fe]!==8'h00 || memory[16'h01ff]!==8'h00)
    $fatal(1,"segment stack byte order/data mismatch");
 
+  // POP CS must flush old-CS prefetched bytes and restart fetch at the
+  // sequential IP under the new CS base. The old-CS byte at offset 0Bh is
+  // deliberately invalid; HLT exists only at physical 001Bh (CS=1, IP=0Bh).
+  for (i=0;i<64;i=i+1) memory[i]=8'h00;
+  memory[0]=8'hbc; memory[1]=8'h00; memory[2]=8'h02; // MOV SP,0200h
+  memory[3]=8'hb8; memory[4]=8'h01; memory[5]=8'h00; // MOV AX,1
+  memory[6]=8'h89; memory[7]=8'h06; memory[8]=8'h00; memory[9]=8'h02; // MOV [0200],AX
+  memory[10]=8'h0f;                                // POP CS
+  memory[11]=8'h00;                                // invalid if stale queue is used
+  memory[16'h001b]=8'hf4;                          // HLT at new CS:IP
+  reset_core(); wait_halt();
+  if (cs!==16'h0001 || sp!==16'h0202 || ip!==16'h000c)
+   $fatal(1,"POP CS prefetch restart failed CS=%h SP=%h IP=%h",cs,sp,ip);
+
   // Independent-reference differential scenario: ADD overflow, PUSH/POP,
   // 8086 PUSH SP quirk, and POP SP replacement semantics.
   for (i=0;i<64;i=i+1) memory[i]=8'h00;
