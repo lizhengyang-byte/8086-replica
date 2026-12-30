@@ -53,6 +53,9 @@ module cpu8086_m5 (
  logic is_stack_pop;
  logic is_conditional_jump;
  logic is_loop_instruction;
+ logic is_near_call, is_near_ret;
+ logic call_commit, ret_commit;
+ logic [15:0] call_target;
  logic branch_taken;
  logic [7:0] alu8_result;
  logic [11:0] alu8_flags;
@@ -180,7 +183,7 @@ module cpu8086_m5 (
     (state==ST_OPCODE || state==ST_IMM_LO || state==ST_IMM_HI ||
      state==ST_MODRM || state==ST_DISP_LO || state==ST_DISP_HI ||
      state==ST_JMP_DISP);
-  queue_flush=jump_commit;
+  queue_flush=jump_commit || call_commit || ret_commit;
  end
 
  prefetch_queue u_prefetch(
@@ -196,6 +199,8 @@ module cpu8086_m5 (
  end
 
  assign jump_commit=(state==ST_JMP_DISP) && !queue_empty && branch_taken;
+ assign call_commit=(state==ST_MEM_WHI) && is_near_call && mem_ready;
+ assign ret_commit=(state==ST_MEM_RHI) && is_near_ret && mem_ready;
  assign jump_target=ip+16'd1+{{8{queue_data[7]}},queue_data};
 
  always_ff @(posedge clk or negedge reset_n) begin
@@ -206,7 +211,7 @@ module cpu8086_m5 (
    modrm_latched<=8'h00; dest_index<=3'd0; src_index<=3'd0;
    dest_value<=16'h0000; src_value<=16'h0000; writeback_word<=16'h0000;
    mem_low<=8'h00; data_address<=20'h00000; alu_op<=4'd0;
-   is_mov<=1'b0; is_cmp<=1'b0; memory_destination<=1'b0; is_byte_op<=1'b0; is_segment_mov<=1'b0; is_stack_pop<=1'b0; is_conditional_jump<=1'b0; is_loop_instruction<=1'b0;
+   is_mov<=1'b0; is_cmp<=1'b0; memory_destination<=1'b0; is_byte_op<=1'b0; is_segment_mov<=1'b0; is_stack_pop<=1'b0; is_conditional_jump<=1'b0; is_loop_instruction<=1'b0; is_near_call<=1'b0; is_near_ret<=1'b0; call_target<=16'h0000;
    seg_override_valid<=1'b0; seg_override_sel<=2'd0;
    halted<=1'b0; illegal_opcode<=1'b0;
    for (integer i=0; i<8; i=i+1) gpr[i]<=16'h0000;
@@ -267,6 +272,19 @@ module cpu8086_m5 (
       alu_op<=opcode[3] ? 4'd9 : 4'd8;
       is_mov<=1'b0; is_cmp<=1'b0; memory_destination<=1'b0;
       state<=ST_EXEC;
+     end else if (opcode==8'he8) begin
+      // Near relative CALL: fetch rel16, push the post-instruction IP.
+      is_near_call<=1'b1; is_near_ret<=1'b0;
+      is_byte_op<=1'b0; is_mov<=1'b0; is_cmp<=1'b0;
+      memory_destination<=1'b0; is_segment_mov<=1'b0; is_stack_pop<=1'b0;
+      state<=ST_IMM_LO;
+     end else if (opcode==8'hc3) begin
+      // Near RET: pop IP from SS:SP and flush prefetched fall-through bytes.
+      is_near_call<=1'b0; is_near_ret<=1'b1;
+      is_byte_op<=1'b0; is_mov<=1'b0; is_cmp<=1'b0;
+      memory_destination<=1'b0; is_segment_mov<=1'b0; is_stack_pop<=1'b0;
+      data_address<={ss,4'b0000}+{4'b0000,gpr[4]};
+      state<=ST_MEM_RLO;
      end else if (opcode==8'h90) begin
       // A segment override applies to exactly one following instruction.
       seg_override_valid<=1'b0;
@@ -307,9 +325,17 @@ module cpu8086_m5 (
      end
     end
     ST_IMM_HI: if (queue_pop) begin
-     gpr[dest_index]<={queue_data,imm_lo};
-     seg_override_valid<=1'b0;
-     state<=ST_OPCODE;
+     if (is_near_call) begin
+      call_target<=ip+16'd1+{queue_data,imm_lo};
+      writeback_word<=ip+16'd1;
+      gpr[4]<=gpr[4]-16'd2;
+      data_address<={ss,4'b0000}+{4'b0000,(gpr[4]-16'd2)};
+      state<=ST_MEM_WLO;
+     end else begin
+      gpr[dest_index]<={queue_data,imm_lo};
+      seg_override_valid<=1'b0;
+      state<=ST_OPCODE;
+     end
     end
 
     ST_MODRM: if (queue_pop) begin
@@ -390,7 +416,14 @@ module cpu8086_m5 (
      end
     end
     ST_MEM_RHI: if (mem_ready) begin
-     if (is_stack_pop) begin
+     if (is_near_ret) begin
+      ip<={mem_rdata,mem_low};
+      fetch_ip<={mem_rdata,mem_low};
+      gpr[4]<=gpr[4]+16'd2;
+      is_near_ret<=1'b0;
+      seg_override_valid<=1'b0;
+      state<=ST_OPCODE;
+     end else if (is_stack_pop) begin
       if (dest_index==3'd4) gpr[4]<={mem_rdata,mem_low};
       else begin
        gpr[dest_index]<={mem_rdata,mem_low};
@@ -471,6 +504,11 @@ module cpu8086_m5 (
      end
     end
     ST_MEM_WHI: if (mem_ready) begin
+     if (is_near_call) begin
+      ip<=call_target;
+      fetch_ip<=call_target;
+      is_near_call<=1'b0;
+     end
      seg_override_valid<=1'b0;
      state<=ST_OPCODE;
     end
