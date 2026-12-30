@@ -155,7 +155,7 @@ module tb_cpu8086_m5;
   memory[11]=8'hf4;
   reset_core(); wait_halt();
   if (ax!==16'h0000 || bx!==16'h1234 || sp!==16'h0200)
-   $fatal(1,"PUSH/POP register test failed AX=%h BX=%h SP=%h",ax,bx,sp);
+   $fatal(1,"PUSH/POP register test failed AX=%h BX=%h SP=%h stack=[%h,%h] addr=%h",ax,bx,sp,memory[16'h01fe],memory[16'h01ff],dut.data_address);
   if (memory[16'h01fe]!==8'h34 || memory[16'h01ff]!==8'h12)
    $fatal(1,"PUSH stack byte order/address failed [%h,%h]",memory[16'h01fe],memory[16'h01ff]);
 
