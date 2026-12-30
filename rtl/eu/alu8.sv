@@ -22,14 +22,14 @@ module alu8 (
   nibble_a={1'b0,a[3:0]}; nibble_b={1'b0,b[3:0]};
   case(op)
    ALU_ADD: begin wide={1'b0,a}+{1'b0,b}; value=wide[7:0]; is_arith=1'b1; end
-   ALU_ADC: begin wide={1'b0,a}+{1'b0,b}+carry_in; value=wide[7:0]; is_arith=1'b1; end
+   ALU_ADC: begin wide={1'b0,a}+{1'b0,b}+{8'd0,carry_in}; value=wide[7:0]; is_arith=1'b1; end
    ALU_SUB,ALU_CMP: begin
     wide={1'b0,a}-{1'b0,b}; value=wide[7:0]; is_arith=1'b1; is_sub=1'b1;
     signed_sub=$signed({a[7],a})-$signed({b[7],b});
    end
    ALU_SBB: begin
-    rhs_ext={1'b0,b}+carry_in; wide={1'b0,a}-rhs_ext; value=wide[7:0];
-    is_arith=1'b1; is_sub=1'b1; nibble_b={1'b0,b[3:0]}+carry_in;
+    rhs_ext={1'b0,b}+{8'd0,carry_in}; wide={1'b0,a}-rhs_ext; value=wide[7:0];
+    is_arith=1'b1; is_sub=1'b1; nibble_b={1'b0,b[3:0]}+{4'd0,carry_in};
     signed_sub=$signed({a[7],a})-$signed({b[7],b})-carry_in;
    end
    ALU_AND,ALU_TEST: value=a&b;
@@ -44,7 +44,7 @@ module alu8 (
    if(is_sub) begin
     if(op==ALU_DEC) begin cf=(a==8'h00); ofl=(a==8'h80); end
     else begin
-     cf=({1'b0,a}<({1'b0,b}+((op==ALU_SBB)?carry_in:1'b0)));
+     cf=({1'b0,a}<({1'b0,b}+((op==ALU_SBB)?{8'd0,carry_in}:9'd0)));
      ofl=signed_sub[8]^signed_sub[7];
     end
     af=(nibble_a<nibble_b);
@@ -53,7 +53,7 @@ module alu8 (
     if(op==ALU_INC) ofl=(a==8'h7f);
     else ofl=(~(a[7]^b[7]))&(a[7]^value[7]);
     if(op==ALU_INC) af=(a[3:0]==4'hf);
-    else af=({1'b0,a[3:0]}+{1'b0,b[3:0]}+((op==ALU_ADC)?carry_in:1'b0))>5'h0f;
+    else af=({1'b0,a[3:0]}+{1'b0,b[3:0]}+((op==ALU_ADC)?{4'd0,carry_in}:5'd0))>5'h0f;
    end
   end
   result=value;
