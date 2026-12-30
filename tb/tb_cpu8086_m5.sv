@@ -155,7 +155,7 @@ module tb_cpu8086_m5;
   memory[11]=8'hf4;
   reset_core(); wait_halt();
   if (ax!==16'h0000 || bx!==16'h1234 || sp!==16'h0200)
-   $fatal(1,"PUSH/POP failed AX=%h BX=%h SP=%h stack=[%h,%h] addr=%h pop=%b idx=%d low=%h rdata=%h state=%d",ax,bx,sp,memory[16'h01fe],memory[16'h01ff],dut.data_address,dut.is_stack_pop,dut.dest_index,dut.mem_low,mem_rdata,dut.state);
+   $fatal(1,"PUSH/POP register test failed AX=%h BX=%h SP=%h",ax,bx,sp);
   if (memory[16'h01fe]!==8'h34 || memory[16'h01ff]!==8'h12)
    $fatal(1,"PUSH stack byte order/address failed [%h,%h]",memory[16'h01fe],memory[16'h01ff]);
 
@@ -188,6 +188,20 @@ module tb_cpu8086_m5;
   reset_core(); wait_halt();
   if (ax!==16'h0003 || cx!==16'h0000 || bx!==16'h1234)
    $fatal(1,"LOOP/JCXZ test failed AX=%h CX=%h BX=%h",ax,cx,bx);
+
+  // Near relative CALL pushes the return IP; near RET restores it.
+  for (i=0;i<64;i=i+1) memory[i]=8'h00;
+  memory[0]=8'hbc; memory[1]=8'h00; memory[2]=8'h02; // MOV SP,0200h
+  memory[3]=8'he8; memory[4]=8'h04; memory[5]=8'h00; // CALL 000Ah
+  memory[6]=8'hb8; memory[7]=8'h34; memory[8]=8'h12; // return: MOV AX,1234h
+  memory[9]=8'hf4;                                 // HLT
+  memory[10]=8'hbb; memory[11]=8'h78; memory[12]=8'h56; // callee: MOV BX,5678h
+  memory[13]=8'hc3;                                // RET
+  reset_core(); wait_halt();
+  if (ax!==16'h1234 || bx!==16'h5678 || sp!==16'h0200)
+   $fatal(1,"CALL/RET test failed AX=%h BX=%h SP=%h IP=%h",ax,bx,sp,ip);
+  if (memory[16'h01fe]!==8'h06 || memory[16'h01ff]!==8'h00)
+   $fatal(1,"CALL return-address push failed [%h,%h]",memory[16'h01fe],memory[16'h01ff]);
 
   $display("PASS tb_cpu8086_m5");
   $finish;
