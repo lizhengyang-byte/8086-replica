@@ -399,24 +399,26 @@ module cpu8086_m5 (
       is_stack_pop<=1'b0;
       seg_override_valid<=1'b0;
       state<=ST_OPCODE;
-     end else if (is_segment_mov) begin
-      // MOV Sreg,r/m16 consumes the memory word as the segment source.
-      dest_value<={mem_rdata,mem_low};
-      src_value<=16'h0000;
-      memory_destination<=1'b0;
-     end else if (decoder_direction) begin
-      // Register destination, memory source (e.g. MOV/ADD r16,[mem]).
-      dest_index<=reg_field;
-      dest_value<=gpr[reg_field];
-      src_value<={mem_rdata,mem_low};
-      memory_destination<=1'b0;
      end else begin
-      // Memory destination, register source (read-modify-write).
-      dest_value<={mem_rdata,mem_low};
-      src_value<=gpr[reg_field];
-      memory_destination<=1'b1;
+      if (is_segment_mov) begin
+       // MOV Sreg,r/m16 consumes the memory word as the segment source.
+       dest_value<={mem_rdata,mem_low};
+       src_value<=16'h0000;
+       memory_destination<=1'b0;
+      end else if (decoder_direction) begin
+       // Register destination, memory source (e.g. MOV/ADD r16,[mem]).
+       dest_index<=reg_field;
+       dest_value<=gpr[reg_field];
+       src_value<={mem_rdata,mem_low};
+       memory_destination<=1'b0;
+      end else begin
+       // Memory destination, register source (read-modify-write).
+       dest_value<={mem_rdata,mem_low};
+       src_value<=gpr[reg_field];
+       memory_destination<=1'b1;
+      end
+      state<=ST_EXEC;
      end
-     state<=ST_EXEC;
     end
 
     ST_EXEC: begin
