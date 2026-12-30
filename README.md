@@ -26,10 +26,11 @@ Educational, incremental SystemVerilog reconstruction of the programmer-visible
 
 ### Bus Interface Unit
 
-- Six-byte instruction prefetch FIFO.
-- Abstract READY-aware T1/T2/T3/Tw/T4 transaction controller.
-- Byte-wide memory transaction interface; word transfers use two little-endian
-  byte transactions. Data accesses take priority over instruction prefetch.
+- Six-byte instruction prefetch FIFO and abstract READY-aware transaction controller.
+- New M6 minimum-mode 8086 physical bus-cycle primitive: 20-bit address, 16-bit multiplexed AD bus, A19..A16/status multiplexing, BHE#, ALE, RD#, WR#, M/IO, DT/R and DEN#.
+- Explicit T1/T2/T3/Tw/T4 sequencing with READY wait-state insertion and bidirectional AD bus drive.
+- M6 bus primitive is currently a standalone cycle engine; odd-address word splitting and CPU/BIU arbitration are not yet integrated.
+- M4/M5 retain their byte-wide abstract memory interface; they are not yet pin-level connected to the M6 bus.
 
 ### M5 integrated instruction subset
 
