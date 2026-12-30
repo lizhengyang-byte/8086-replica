@@ -3,9 +3,10 @@
 Educational, incremental SystemVerilog reconstruction of the programmer-visible
 8086 architecture, with a modern CMOS-oriented implementation path.
 
-> **Status:** M4 and M5 executable subsets are implemented and under regression.
-> This is not a complete or cycle-accurate 8086 and does not reproduce the
-> original HMOS transistor layout.
+> **Status:** The documented M4 and bounded M5 executable subsets pass the
+> repository regression and integrated lint checks. M5 is an accepted
+> incremental milestone, not complete or cycle-accurate 8086 compatibility;
+> it does not reproduce the original HMOS transistor layout.
 
 ## Implemented RTL
 
