@@ -12,6 +12,10 @@ module instruction_decoder_8086 (
   valid=1; illegal_opcode=0; uses_modrm=0; direction=0; width=0; alu_operation=ALU_ADD;
   reg_write=0; flags_write=0; memory_read=0; memory_write=0; instruction_class=CLASS_NONE;
   case(opcode)
+   8'h8c,8'h8e: begin
+    instruction_class=CLASS_MOV; uses_modrm=1; direction=opcode[1]; width=1;
+    reg_write=1; memory_read=opcode[1]; memory_write=!opcode[1];
+   end
    8'h88,8'h89,8'h8a,8'h8b: begin
     instruction_class=CLASS_MOV; uses_modrm=1; direction=opcode[1]; width=opcode[0];
     reg_write=1; memory_read=direction; memory_write=!direction;
