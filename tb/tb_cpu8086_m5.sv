@@ -117,6 +117,17 @@ module tb_cpu8086_m5;
   if (memory[16'h0100]!==8'hfe || memory[16'h0101]!==8'h00)
    $fatal(1,"byte memory transaction failed [%h,%h]",memory[16'h0100],memory[16'h0101]);
 
+  // MOV r8,imm8: immediate writes to AL, AH, BL and BH.
+  for (i=0;i<32;i=i+1) memory[i]=8'h00;
+  memory[0]=8'hb0; memory[1]=8'h11; // MOV AL,11h
+  memory[2]=8'hb4; memory[3]=8'h22; // MOV AH,22h
+  memory[4]=8'hb3; memory[5]=8'h33; // MOV BL,33h
+  memory[6]=8'hb7; memory[7]=8'h44; // MOV BH,44h
+  memory[8]=8'hf4;
+  reset_core(); wait_halt();
+  if (ax!==16'h2211 || bx!==16'h4433)
+   $fatal(1,"MOV r8,imm8 failed AX=%h BX=%h",ax,bx);
+
   $display("PASS tb_cpu8086_m5");
   $finish;
  end
