@@ -24,6 +24,8 @@ module tb_biu_bus_interface_8086;
   tick();
   if(ale || rd_n || !wr_n || den_n || !m_io || dt_r) $fatal(1,"read T2 controls");
   ready=0; mem_drive_en=1; mem_drive=16'hBEEF; tick();
+  if(phase!=3 || rd_n) $fatal(1,"T3 phase not entered");
+  tick();
   if(phase!=4 || rd_n) $fatal(1,"wait state not entered");
   tick();
   if(phase!=4 || rd_n) $fatal(1,"wait state not held");
