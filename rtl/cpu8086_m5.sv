@@ -527,6 +527,7 @@ module cpu8086_m5 (
      end else if (memory_destination) begin
       writeback_word<=is_byte_op ? {8'h00,alu8_result} : alu_result;
       if (is_cmp) begin
+       is_imm_alu<=1'b0;
        seg_override_valid<=1'b0;
        state<=ST_OPCODE;
       end else begin
