@@ -4,19 +4,25 @@
 - [x] M1: architectural register bank and FLAGS storage.
 - [x] M2: ModR/M decode, effective-address generation and bounded opcode decode.
 - [x] M3: micro-operation EU datapath and abstract READY-aware BIU transaction controller.
-- [x] M4: integrated fetch/decode/execute subset, IP updates, segment override prefixes, register ALU operations, short JMP, HLT, word memory operations and prefetch/data arbitration.
-- [x] M5: bounded byte/word execution subset, segment-register transfers and stack operations, near CALL/RET, conditional short branches, LOOP-family control flow, focused independent differential check, and integrated M4/M5 Verilator lint accepted. This is not complete 8086 compatibility.
-- [ ] M6: pin-accurate bus protocol, cycle timing, synthesis and physical-design exploration. The minimum-mode bridge and pin-level wrapper now cover READY waits, aligned word coalescing, unaligned word splitting, two-cycle INTA, LOCK#, and HOLD/HLDA release; exact timing, upper-pin status, and complete arbitration remain open.
-  Current coverage also includes segment-relative word wrap and back-to-back
-  T4-to-T1 queued transfers; exact setup/hold timing and complete arbitration
-  remain open.
-  The earlier standalone `biu_bus_interface_8086` primitive and its focused
-  regression are retained as a supplemental reference target; the integrated
-  `cpu8086_pin`/`pin_bus_8086` path is authoritative.
-- [ ] M7: PDK signoff and shuttle/tapeout feasibility.
+- [x] M4: integrated fetch/decode/execute subset, IP updates, segment overrides, register ALU operations, short JMP, HLT, word memory operations and prefetch/data arbitration.
+- [x] M5: expanded byte/word instruction subset, segment-register transfers and stack operations, near/far control flow, strings, shifts, multiply/divide, I/O, interrupt handling, focused independent differential checks and M4/M5 lint regression. This is still not complete 8086 compatibility.
+- [ ] M6: minimum-mode external bus conformance. The pin wrapper now covers T1/T2/T3/Tw/T4 sequencing, address/data multiplexing, byte lanes, aligned word coalescing, odd-word splitting, READY waits, two-cycle INTA, first-cycle BHE behavior, and HOLD deferral across odd-word transfers. The core and directed tests pass; exact half-cycle timing, full physical pin mapping, and all-phase arbitration remain open. See [M6 conformance matrix](M6_CONFORMANCE_MATRIX.md).
+- [ ] M7: BIU/EU microarchitecture fidelity: word prefetch cycles, six-byte queue status, bus-cycle overlap with execution, bus arbitration priority, idle states, queue flush and instruction timing model.
+- [ ] M8: architectural completion and verification: remaining instruction/exception edge cases, full interrupt semantics, second independent emulator oracle, constrained-random differential testing, coverage closure and formal properties.
+- [ ] M9: implementation feasibility: FPGA synthesis and timing closure, ASIC synthesis, PDK selection, clock/reset constraints, PPA, DFT, floorplan, place-and-route, STA, DRC/LVS and signoff.
 
-M4 is an integrated executable subset, not full 8086 compatibility. M5 remains a bounded compatibility subset and must not be described as a complete 8086 implementation.
+## Acceptance policy
 
-The integrated core now models the original reset entry at `FFFF:0000`
-(physical address `FFFF0h`). `RESET_CS` remains overridable for focused
-behavioral regression scenarios that intentionally boot at `0000:0000`.
+A milestone is accepted only when its documented tests and lint pass on the
+same commit and the supported behavior is stated precisely. A source file,
+opcode table entry or passing compile alone is not evidence of functional
+compatibility.
+
+The project is a modern CMOS architectural reimplementation of the programmer-
+visible Intel 8086, not a physical reproduction of the original HMOS-III chip.
+No tapeout or silicon-equivalence claim is made without a real PDK flow and
+physical signoff evidence.
+
+The integrated core models the original reset entry at FFFF:0000
+(physical address FFFF0h). RESET_CS remains overridable for focused behavioral
+regression scenarios that intentionally boot at 0000:0000.
