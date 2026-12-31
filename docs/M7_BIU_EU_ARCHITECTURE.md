@@ -230,7 +230,38 @@ EU must stall on queue underflow; it must never consume invalid data.
 8. Replace byte-prefetch integration tests with word-prefetch tests while
    retaining all M4/M5 architectural and M6 pin regressions.
 
-## 10. Exit criteria
+## 10. Implemented RTL slice (M7 bring-up)
+
+The first scheduler slice is implemented in
+`rtl/biu/biu_prefetch_scheduler_8086.sv`. It is deliberately a standalone
+BIU-side component at this stage; it is not yet connected to the M5 core or
+minimum-mode pin wrapper.
+
+Current contract:
+
+- The BIU owns a 16-bit logical `fetch_ip` and derives the 20-bit physical
+  address from `CS:IP`.
+- A fetch request is held as a valid/ready transaction until accepted, with
+  one outstanding response tracked at a time.
+- An aligned fetch requests two bytes when queue occupancy is at most four;
+  an odd address or a queue with only one free slot requests one byte.
+- `data_request_active` and HOLD suppress new speculative requests.
+- A redirect increments `fetch_epoch`. A response issued in an older epoch
+  is retired but not enqueued.
+- A completed word response is emitted in little-endian order: low byte then
+  high byte.
+
+The directed test is
+`tb/tb_biu_prefetch_scheduler_8086.sv` and is included in
+`make test-prefetch-scheduler`, the aggregate `make test`, and `make lint`.
+
+This is a verified architectural building block, not yet a complete M7
+integration. The next refactor must introduce the EU/BIU request boundary,
+connect the scheduler to the real six-byte queue, and route word responses
+through the minimum-mode bus wrapper. Until then, the existing M5 byte-fetch
+path remains authoritative.
+
+## 11. Exit criteria
 
 M7 is accepted only when word prefetch, six-byte queue semantics, data-priority
 arbitration, branch/interrupt flushes, EU stalls, and external pin traces all
