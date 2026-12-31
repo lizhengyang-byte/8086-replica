@@ -33,10 +33,7 @@ module tb_cpu8086_m7_inta;
 
   always @(negedge inta_n or negedge reset_n) begin
     if(!reset_n) inta_pulses<=0;
-    else begin
-      inta_pulses<=inta_pulses+1;
-      if(inta_pulses==0) intr<=1'b0;
-    end
+    else inta_pulses<=inta_pulses+1;
   end
 
   always @(posedge clk) begin
@@ -80,6 +77,8 @@ module tb_cpu8086_m7_inta;
     if(ip!==16'h0002)
       $fatal(1,"M7 INTA test did not reach the intended interrupt boundary IP=%h",ip);
     intr=1'b1;
+    @(posedge clk); #1;
+    intr=1'b0;
     cycles=0;
     while(!halted && !illegal_opcode && cycles<6000) begin
       @(negedge clk);
@@ -88,7 +87,7 @@ module tb_cpu8086_m7_inta;
     if(illegal_opcode)
       $fatal(1,"M7 INTA integration trapped at IP=%h",ip);
     if(!halted)
-      $fatal(1,"M7 INTA integration timed out IP=%h CS=%h pulses=%0d",ip,cs,inta_pulses);
+      $fatal(1,"M7 INTA integration timed out IP=%h CS=%h pulses=%0d intr=%b flags=%h",ip,cs,inta_pulses,intr,flags);
     if(inta_pulses!==2)
       $fatal(1,"expected exactly two physical INTA# pulses, got %0d",inta_pulses);
     if(ip!==16'h0003 || cs!==16'h0000)
