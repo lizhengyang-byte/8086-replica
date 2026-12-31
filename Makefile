@@ -147,6 +147,7 @@ test-opcode-audit:
 # Only intentional unused intermediate bits and explicitly open output pins are suppressed.
 lint:
 	$(VERILATOR) --lint-only --Wall -Wno-UNUSEDSIGNAL -Wno-PINCONNECTEMPTY --top-module prefetch_queue_6 rtl/biu/prefetch_queue_6.sv
+	$(VERILATOR) --lint-only --Wall -Wno-UNUSEDSIGNAL -Wno-PINCONNECTEMPTY --top-module biu_m7_legacy_data_bridge_8086 rtl/biu/biu_m7_legacy_data_bridge_8086.sv
 	$(VERILATOR) --lint-only --Wall -Wno-UNUSEDSIGNAL -Wno-PINCONNECTEMPTY --top-module biu_m7_physical_8086 rtl/biu/prefetch_queue_6.sv rtl/biu/biu_prefetch_scheduler_8086.sv rtl/biu/biu_instruction_frontend_8086.sv rtl/biu/biu_bus_arbiter_8086.sv rtl/biu/biu_m7_subsystem_8086.sv rtl/biu/pin_bus_8086.sv rtl/biu/biu_m7_pin_adapter_8086.sv rtl/biu/biu_m7_physical_8086.sv
 	$(VERILATOR) --lint-only --Wall -Wno-UNUSEDSIGNAL -Wno-PINCONNECTEMPTY --top-module biu_m7_pin_adapter_8086 rtl/biu/pin_bus_8086.sv rtl/biu/biu_m7_pin_adapter_8086.sv
 	$(VERILATOR) --lint-only --Wall -Wno-UNUSEDSIGNAL -Wno-PINCONNECTEMPTY --top-module biu_m7_subsystem_8086 rtl/biu/prefetch_queue_6.sv rtl/biu/biu_prefetch_scheduler_8086.sv rtl/biu/biu_instruction_frontend_8086.sv rtl/biu/biu_bus_arbiter_8086.sv rtl/biu/biu_m7_subsystem_8086.sv
