@@ -66,7 +66,10 @@ module tb_biu_m7_pin_adapter_8086;
   endtask
 
   initial begin
-    for(i=0;i<65536;i=i+1) memory[i]=0;
+    memory[16'h0000]=0; memory[16'h0001]=0; memory[16'h0002]=0;
+    memory[16'h0003]=0; memory[16'h0004]=0; memory[16'h0005]=0;
+    memory[16'h0081]=0; memory[16'h0100]=0; memory[16'h0101]=0;
+    memory[16'h1234]=0;
     memory[16'h0000]=8'hb8; memory[16'h0001]=8'h34;
     memory[16'h0002]=8'h12; memory[16'h0003]=8'h90;
     repeat(2) tick(); reset_n=1;
