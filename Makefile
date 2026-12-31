@@ -4,7 +4,7 @@ VERILATOR ?= verilator
 BUILD := build
 RTL := rtl/eu/alu8.sv rtl/eu/alu16.sv rtl/eu/shift_rotate.sv rtl/eu/register_file_8086.sv rtl/eu/flags_register.sv \
        rtl/eu/eu_execution_unit.sv rtl/biu/segmented_address.sv \
-       rtl/biu/prefetch_queue.sv rtl/biu/prefetch_queue_6.sv rtl/biu/biu_prefetch_scheduler_8086.sv rtl/biu/biu_instruction_frontend_8086.sv rtl/biu/biu_bus_arbiter_8086.sv rtl/biu/biu_m7_subsystem_8086.sv rtl/biu/biu_m7_pin_adapter_8086.sv rtl/biu/biu_m7_physical_8086.sv rtl/biu/biu_bus_controller.sv rtl/biu/pin_bus_8086.sv \
+       rtl/biu/prefetch_queue.sv rtl/biu/prefetch_queue_6.sv rtl/biu/biu_prefetch_scheduler_8086.sv rtl/biu/biu_instruction_frontend_8086.sv rtl/biu/biu_bus_arbiter_8086.sv rtl/biu/biu_m7_subsystem_8086.sv rtl/biu/biu_m7_pin_adapter_8086.sv rtl/biu/biu_m7_physical_8086.sv rtl/biu/biu_m7_legacy_data_bridge_8086.sv rtl/biu/biu_bus_controller.sv rtl/biu/pin_bus_8086.sv \
        rtl/biu/inta_cycle_8086.sv rtl/biu/biu_bus_interface_8086.sv \
        rtl/decode/modrm_decoder.sv rtl/decode/effective_address_8086.sv \
        rtl/decode/instruction_decoder_8086.sv rtl/cpu8086_m4.sv rtl/cpu8086_m5.sv \
@@ -12,14 +12,14 @@ RTL := rtl/eu/alu8.sv rtl/eu/alu16.sv rtl/eu/shift_rotate.sv rtl/eu/register_fil
 
 .PHONY: all test test-alu8 test-alu test-address test-queue test-regfile test-flags \
         test-modrm test-ea test-decoder test-biu test-eu test-m4 test-m5 test-differential \
-        test-pin-bus test-inta test-pin test-m6-bus test-reset test-random test-opcode-audit test-prefetch-scheduler test-prefetch-queue-6 test-prefetch-path test-instruction-frontend test-biu-arbiter test-m7-subsystem test-m7-pin-adapter test-m7-physical test-m7-core-integration lint clean
+        test-pin-bus test-inta test-pin test-m6-bus test-reset test-random test-opcode-audit test-prefetch-scheduler test-prefetch-queue-6 test-prefetch-path test-instruction-frontend test-biu-arbiter test-m7-subsystem test-m7-pin-adapter test-m7-physical test-m7-core-integration test-m7-data-bridge lint clean
 
 all: test
 
 $(BUILD):
 	mkdir -p $(BUILD)
 
-test: test-prefetch-scheduler test-prefetch-queue-6 test-prefetch-path test-instruction-frontend test-biu-arbiter test-m7-subsystem test-m7-pin-adapter test-m7-physical test-m7-core-integration test-alu8 test-alu test-address test-queue test-regfile test-flags test-modrm test-ea test-decoder test-biu test-eu test-m4 test-m5 test-pin-bus test-inta test-pin test-m6-bus test-reset test-differential test-random test-opcode-audit
+test: test-prefetch-scheduler test-prefetch-queue-6 test-prefetch-path test-instruction-frontend test-biu-arbiter test-m7-subsystem test-m7-pin-adapter test-m7-physical test-m7-core-integration test-m7-data-bridge test-alu8 test-alu test-address test-queue test-regfile test-flags test-modrm test-ea test-decoder test-biu test-eu test-m4 test-m5 test-pin-bus test-inta test-pin test-m6-bus test-reset test-differential test-random test-opcode-audit
 
 test-alu8: | $(BUILD)
 	$(IVERILOG) -g2012 -Wall -s tb_alu8 -o $(BUILD)/tb_alu8 $(RTL) tb/tb_alu8.sv
@@ -40,6 +40,11 @@ test-m7-physical: | $(BUILD)
 test-m7-core-integration: | $(BUILD)
 	$(IVERILOG) -g2012 -Wall -s tb_cpu8086_m7_external_queue -o $(BUILD)/tb_m7_core $(RTL) tb/tb_cpu8086_m7_external_queue.sv
 	$(VVP) $(BUILD)/tb_m7_core
+
+
+test-m7-data-bridge: | $(BUILD)
+	$(IVERILOG) -g2012 -Wall -s tb_biu_m7_legacy_data_bridge_8086 -o $(BUILD)/tb_m7_data_bridge rtl/biu/biu_m7_legacy_data_bridge_8086.sv tb/tb_biu_m7_legacy_data_bridge_8086.sv
+	$(VVP) $(BUILD)/tb_m7_data_bridge
 
 test-m7-pin-adapter: | $(BUILD)
 	$(IVERILOG) -g2012 -Wall -s tb_biu_m7_pin_adapter_8086 -o $(BUILD)/tb_m7_pin_adapter rtl/biu/pin_bus_8086.sv rtl/biu/biu_m7_pin_adapter_8086.sv tb/tb_biu_m7_pin_adapter_8086.sv
