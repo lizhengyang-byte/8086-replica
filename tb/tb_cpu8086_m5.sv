@@ -1713,11 +1713,10 @@ module tb_cpu8086_m5;
   reset_core();
   intr=1'b1;
   cycles=0;
-  while (cycles<2000) begin
+  while (cycles<2000 && !(dut.state==6'd15 && !intr)) begin
    @(negedge clk);
    cycles=cycles+1;
    if (dut.state==6'd35) intr=1'b0;
-   if (dut.state==6'd15 && !intr) break;
   end
   if (illegal_opcode) $fatal(1,"external INTR trapped at IP=%h",ip);
   if (!halted) $fatal(1,"external INTR timeout IP=%h SP=%h",ip,sp);
@@ -1791,11 +1790,10 @@ module tb_cpu8086_m5;
   reset_core();
   intr=1'b1;
   cycles=0;
-  while (cycles<2000) begin
+  while (cycles<2000 && !(dut.state==6'd15 && !intr)) begin
    @(negedge clk);
    cycles=cycles+1;
    if (dut.state==6'd35) intr=1'b0;
-   if (dut.state==6'd15 && !intr) break;
   end
   if (illegal_opcode) $fatal(1,"HLT prefix wake trapped at IP=%h",ip);
   if (!halted) $fatal(1,"HLT prefix wake timeout IP=%h SP=%h",ip,sp);
