@@ -18,6 +18,15 @@ module cpu8086_m5 #(
  input logic io_ready,
  input logic intr, nmi, test_n,
  input logic [7:0] intr_vector,
+ // Optional external BIU queue interface. Tie biu_external_enable low for the
+ // legacy self-contained fetch path; M7 drives these ports when enabled.
+ input logic biu_external_enable,
+ input logic [7:0] biu_queue_data,
+ input logic biu_queue_empty,
+ output logic biu_queue_pop,
+ output logic biu_flush,
+ output logic [15:0] biu_redirect_ip,
+ output logic [15:0] biu_redirect_cs,
   input logic hold,
   output logic hlda,bus_lock,
   output logic inta_n,
@@ -85,8 +94,9 @@ module cpu8086_m5 #(
  logic shift16_cf, shift16_of;
  logic [7:0] shift8_result;
  logic shift8_cf, shift8_of;
- logic [7:0] queue_data;
- logic queue_empty, queue_full, queue_push, queue_pop, queue_flush;
+ logic [7:0] queue_data, internal_queue_data;
+ logic queue_empty, internal_queue_empty, queue_full, queue_push, queue_pop, queue_flush;
+ logic external_biu_active;
 
   function automatic logic [19:0] segment_step(
     input logic [19:0] physical_address,
@@ -506,7 +516,7 @@ module cpu8086_m5 #(
   io_active = (state==ST_IO_RLO || state==ST_IO_RHI ||
                state==ST_IO_WLO || state==ST_IO_WHI);
   inta_active = (state==ST_INTA_T1 || state==ST_INTA_T2);
-  fetch_active = !data_active && !io_active && !inta_active && !halted && !illegal_opcode && !queue_full;
+  fetch_active = !external_biu_active && !data_active && !io_active && !inta_active && !halted && !illegal_opcode && !queue_full;
   mem_req=1'b0; mem_we=1'b0; mem_addr=20'd0; mem_segment=2'b00; mem_wdata=8'd0;
   io_req=1'b0; io_we=1'b0; io_addr=16'd0; io_wdata=8'd0;
   if (data_active) begin
@@ -551,10 +561,44 @@ module cpu8086_m5 #(
    end
  end
 
+ assign external_biu_active = (biu_external_enable === 1'b1);
+ assign queue_data = external_biu_active ? biu_queue_data : internal_queue_data;
+ assign queue_empty = external_biu_active ? biu_queue_empty : internal_queue_empty;
+ assign biu_queue_pop = external_biu_active && queue_pop;
+ assign biu_flush = external_biu_active && queue_flush;
+ // Redirect metadata is presented in the same cycle as flush, avoiding a
+ // stale-address fetch window after control-flow changes.
+ always_comb begin
+  biu_redirect_ip = fetch_ip;
+  biu_redirect_cs = cs;
+  if (jump_commit) biu_redirect_ip = jump_target;
+  else if (far_jump_commit) begin biu_redirect_ip = far_offset; biu_redirect_cs = far_segment; end
+  else if (call_commit) begin
+   if (is_far_call) begin biu_redirect_ip = far_offset; biu_redirect_cs = far_segment; end
+   else biu_redirect_ip = call_target;
+  end else if (ret_commit) begin
+   biu_redirect_ip = {mem_rdata,mem_low};
+   if (is_far_ret) biu_redirect_cs = {mem_rdata,mem_low};
+  end else if (pop_cs_commit) biu_redirect_cs = {mem_rdata,mem_low};
+  else if (int_commit) begin biu_redirect_ip = int_offset; biu_redirect_cs = int_segment; end
+  else if (iret_commit) begin biu_redirect_ip = ip; biu_redirect_cs = cs; end
+  else if ((state==ST_IMM_HI && is_near_jmp && queue_pop))
+   biu_redirect_ip = {queue_data,imm_lo};
+  else if ((state==ST_MODRM_DECODE && is_ff_jmp && mod==2'b11))
+   biu_redirect_ip = (rm_field==3'd0)?gpr[0]:(rm_field==3'd1)?gpr[1]:(rm_field==3'd2)?gpr[2]:(rm_field==3'd3)?gpr[3]:(rm_field==3'd4)?gpr[4]:(rm_field==3'd5)?gpr[5]:(rm_field==3'd6)?gpr[6]:gpr[7];
+  else if ((state==ST_MEM_RHI && is_ff_jmp && mem_ready))
+   biu_redirect_ip = {mem_rdata,mem_low};
+  else if ((state==ST_MEM_RHI && is_ff_far_jmp && ff_far_phase==1'b1 && mem_ready)) begin
+   biu_redirect_ip = ff_target; biu_redirect_cs = ff_segment;
+  end
+ end
+
  prefetch_queue u_prefetch(
-  .clk(clk), .reset_n(reset_n), .flush(queue_flush),
-  .push(queue_push), .push_data(mem_rdata), .pop(queue_pop),
-  .pop_data(queue_data), .empty(queue_empty), .full(queue_full), .count()
+  .clk(clk), .reset_n(reset_n), .flush(queue_flush && !external_biu_active),
+  .push(queue_push && !external_biu_active), .push_data(mem_rdata),
+  .pop(queue_pop && !external_biu_active),
+  .pop_data(internal_queue_data), .empty(internal_queue_empty),
+  .full(queue_full), .count()
  );
 
  always_comb begin
@@ -662,7 +706,7 @@ module cpu8086_m5 #(
   end
  end
 
-   assign queue_push=!hold_pending && fetch_active && mem_ready;
+   assign queue_push=!external_biu_active && !hold_pending && fetch_active && mem_ready;
   assign queue_pop=!queue_empty &&
     (state==ST_OPCODE || state==ST_IMM_LO || state==ST_IMM_HI ||
      state==ST_MODRM || state==ST_DISP_LO || state==ST_DISP_HI ||
