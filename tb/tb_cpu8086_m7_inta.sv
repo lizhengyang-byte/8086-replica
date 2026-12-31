@@ -4,7 +4,7 @@ module tb_cpu8086_m7_inta;
   tri [15:0] ad;
   logic a16_s3,a17_s4,a18_s5,a19_s6;
   logic m_io_n,dt_r_n,den_n,rd_n,wr_n;
-  logic ready=1,intr=1,nmi=0,hold=0,test_n=0;
+  logic ready=1,intr=0,nmi=0,hold=0,test_n=0;
   logic [7:0] ready_lfsr=8'h5B;
   logic hlda,inta_n,lock_n,halted,illegal_opcode,protocol_error;
   logic [15:0] ax,bx,cx,dx,sp,bp,si,di,ip,cs,ds,ss,es,flags;
@@ -33,7 +33,10 @@ module tb_cpu8086_m7_inta;
 
   always @(negedge inta_n or negedge reset_n) begin
     if(!reset_n) inta_pulses<=0;
-    else inta_pulses<=inta_pulses+1;
+    else begin
+      inta_pulses<=inta_pulses+1;
+      if(inta_pulses==0) intr<=1'b0;
+    end
   end
 
   always @(posedge clk) begin
@@ -54,8 +57,8 @@ module tb_cpu8086_m7_inta;
 
   initial begin
     for(i=0;i<65536;i=i+1) memory[i]=8'h00;
-    // STI; NOP; HLT. INTR is already high, but STI defers recognition
-    // through the following instruction.
+    // STI; NOP; HLT. Assert INTR at the instruction boundary after NOP so
+    // the acknowledge sequence must resume at the HLT after IRET.
     memory[16'h0000]=8'hfb;
     memory[16'h0001]=8'h90;
     memory[16'h0002]=8'hf4;
@@ -69,6 +72,14 @@ module tb_cpu8086_m7_inta;
 
     repeat(3) @(negedge clk);
     reset_n=1;
+    cycles=0;
+    while(ip!==16'h0002 && !illegal_opcode && cycles<300) begin
+      @(negedge clk);
+      cycles=cycles+1;
+    end
+    if(ip!==16'h0002)
+      $fatal(1,"M7 INTA test did not reach the intended interrupt boundary IP=%h",ip);
+    intr=1'b1;
     cycles=0;
     while(!halted && !illegal_opcode && cycles<6000) begin
       @(negedge clk);
