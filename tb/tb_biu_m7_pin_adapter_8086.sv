@@ -98,7 +98,29 @@ module tb_biu_m7_pin_adapter_8086;
     tick();
     if(memory[16'h0004]!==8'hcd || memory[16'h0005]!==8'hab)
       $fatal(1,"word write lane order failed %h %h",memory[4],memory[5]);
-    $display("PASS: M7 BIU physical pin adapter word/odd-byte read and word write");
+    tick();
+
+    // I/O reads must use the same physical data lanes but assert M/IO# low.
+    memory[16'h1234]=8'h5a;
+    request_address=20'h01234; request_word=0; request_write=0; request_io=1;
+    launch(); await_response();
+    if(m_io_n!==1'b0 || response_rdata_low!==8'h5a)
+      $fatal(1,"I/O read did not assert I/O cycle or return data: M/IO#=%b data=%h",
+             m_io_n,response_rdata_low);
+    tick(); tick();
+
+    // I/O writes must retain I/O cycle classification through the write phase.
+    request_address=20'h01234; request_word=0; request_write=1; request_io=1;
+    request_wdata_low=8'ha5;
+    launch(); await_response();
+    if(m_io_n!==1'b0)
+      $fatal(1,"I/O write failed to assert M/IO# low");
+    tick();
+    if(memory[16'h1234]!==8'ha5)
+      $fatal(1,"I/O write data phase failed: %h",memory[16'h1234]);
+    tick();
+
+    $display("PASS: M7 BIU physical adapter memory word/odd-byte and I/O read/write");
     $finish;
   end
 endmodule
