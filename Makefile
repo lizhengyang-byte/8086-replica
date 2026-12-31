@@ -5,21 +5,21 @@ BUILD := build
 RTL := rtl/eu/alu8.sv rtl/eu/alu16.sv rtl/eu/shift_rotate.sv rtl/eu/register_file_8086.sv rtl/eu/flags_register.sv \
        rtl/eu/eu_execution_unit.sv rtl/biu/segmented_address.sv \
        rtl/biu/prefetch_queue.sv rtl/biu/biu_bus_controller.sv rtl/biu/pin_bus_8086.sv \
-       rtl/biu/inta_cycle_8086.sv \
+       rtl/biu/inta_cycle_8086.sv rtl/biu/biu_bus_interface_8086.sv \
        rtl/decode/modrm_decoder.sv rtl/decode/effective_address_8086.sv \
        rtl/decode/instruction_decoder_8086.sv rtl/cpu8086_m4.sv rtl/cpu8086_m5.sv \
        rtl/cpu8086_pin.sv
 
 .PHONY: all test test-alu8 test-alu test-address test-queue test-regfile test-flags \
         test-modrm test-ea test-decoder test-biu test-eu test-m4 test-m5 test-differential \
-        test-pin-bus test-inta test-pin test-reset test-random test-opcode-audit lint clean
+        test-pin-bus test-inta test-pin test-m6-bus test-reset test-random test-opcode-audit lint clean
 
 all: test
 
 $(BUILD):
 	mkdir -p $(BUILD)
 
-test: test-alu8 test-alu test-address test-queue test-regfile test-flags test-modrm test-ea test-decoder test-biu test-eu test-m4 test-m5 test-pin-bus test-inta test-pin test-reset test-differential test-random test-opcode-audit
+test: test-alu8 test-alu test-address test-queue test-regfile test-flags test-modrm test-ea test-decoder test-biu test-eu test-m4 test-m5 test-pin-bus test-inta test-pin test-m6-bus test-reset test-differential test-random test-opcode-audit
 
 test-alu8: | $(BUILD)
 	$(IVERILOG) -g2012 -Wall -s tb_alu8 -o $(BUILD)/tb_alu8 $(RTL) tb/tb_alu8.sv
@@ -85,6 +85,11 @@ test-pin: | $(BUILD)
 	$(IVERILOG) -g2012 -Wall -s tb_cpu8086_pin -o $(BUILD)/tb_pin $(RTL) tb/tb_cpu8086_pin.sv
 	$(VVP) $(BUILD)/tb_pin
 
+test-m6-bus: | $(BUILD)
+	$(IVERILOG) -g2012 -Wall -s tb_biu_bus_interface_8086 -o $(BUILD)/tb_m6_bus $(RTL) tb/tb_biu_bus_interface_8086.sv
+	$(VVP) $(BUILD)/tb_m6_bus
+
+
 test-reset: | $(BUILD)
 	$(IVERILOG) -g2012 -Wall -s tb_cpu8086_reset -o $(BUILD)/tb_reset $(RTL) tb/tb_cpu8086_reset.sv
 	$(VVP) $(BUILD)/tb_reset
@@ -103,6 +108,7 @@ lint:
 	$(VERILATOR) --lint-only --Wall -Wno-UNUSEDSIGNAL -Wno-PINCONNECTEMPTY --top-module cpu8086_m5 $(RTL)
 	$(VERILATOR) --lint-only --Wall -Wno-UNUSEDSIGNAL -Wno-PINCONNECTEMPTY --top-module cpu8086_m4 $(RTL)
 	$(VERILATOR) --lint-only --Wall -Wno-UNUSEDSIGNAL -Wno-PINCONNECTEMPTY --top-module cpu8086_pin $(RTL)
+	$(VERILATOR) --lint-only --Wall -Wno-UNUSEDSIGNAL -Wno-PINCONNECTEMPTY --top-module biu_bus_interface_8086 $(RTL)
 
 clean:
 	rm -rf $(BUILD)
