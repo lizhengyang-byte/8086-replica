@@ -27,11 +27,13 @@ module tb_cpu8086_m7_pin;
     ready <= ready_lfsr[0] | ready_lfsr[1];
   end
   always_comb begin
-    io_bus_data={8'h00,io_ports[latched_address[15:0]]};
-    if(latched_address[0])
+    if(latched_address[0]) begin
       memory_bus_data={memory[latched_address[15:0]],memory[latched_address[15:0]-16'd1]};
-    else
+      io_bus_data={io_ports[latched_address[15:0]],io_ports[latched_address[15:0]-16'd1]};
+    end else begin
       memory_bus_data={memory[latched_address[15:0]+16'd1],memory[latched_address[15:0]]};
+      io_bus_data={io_ports[latched_address[15:0]+16'd1],io_ports[latched_address[15:0]]};
+    end
   end
   assign ad=(!rd_n && !den_n) ? (m_io_n ? memory_bus_data : io_bus_data) : 16'hzzzz;
 
