@@ -48,6 +48,10 @@ Educational, incremental SystemVerilog reconstruction of the programmer-visible
   canceled before stale data reaches the core.
 - Active-low `LOCK#` output driven for a locked instruction following the
   `LOCK` prefix, including locked memory read-modify-write bus cycles.
+- A separate `biu_bus_interface_8086` T1/T2/T3/Tw/T4 primitive and
+  focused test are retained as a standalone reference target
+  (`make test-m6-bus`); the integrated `cpu8086_pin` path above remains
+  authoritative and does not instantiate this older primitive.
 
 ### M5 integrated instruction subset
 
