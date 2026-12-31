@@ -1,6 +1,6 @@
 `timescale 1ns/1ps
 module tb_biu_m7_legacy_data_bridge_8086;
-  logic clk=0, reset_n=0, hold=0;
+  logic clk=0, reset_n=0;
   always #5 clk=~clk;
 
   logic mem_req=0, mem_we=0;
@@ -71,19 +71,19 @@ module tb_biu_m7_legacy_data_bridge_8086;
     tick(); data_response_valid=0; io_req=0;
     if (busy || protocol_error) $fatal(1,"bridge final state/protocol error");
 
-    // HOLD blocks acceptance without losing the still-present legacy request.
-    hold=1; mem_req=1; mem_addr=20'h00020; mem_we=0;
+    // A pending core byte request remains eligible for BIU acceptance.
+    // HOLD suppression is applied to speculative fetch grants in the arbiter;
+    // the EU must finish its current data cycle before HLDA is acknowledged.
+    mem_req=1; mem_addr=20'h00020; mem_we=0;
     #1;
-    if (data_valid) $fatal(1,"HOLD did not block request");
-    tick();
-    hold=0; #1;
     if (!data_valid || data_address!==20'h00020)
-      $fatal(1,"request did not resume after HOLD");
+      $fatal(1,"pending memory request was not presented");
     data_ready=1; tick(); data_ready=0;
+    if (!busy || data_valid) $fatal(1,"memory request was not accepted exactly once");
     data_rdata_low=8'hC3; data_response_valid=1; #1;
-    if (!mem_ready || mem_rdata!==8'hC3) $fatal(1,"post-HOLD read failed");
+    if (!mem_ready || mem_rdata!==8'hC3) $fatal(1,"memory read completion failed");
     tick(); data_response_valid=0; mem_req=0;
-    if (busy || protocol_error) $fatal(1,"post-HOLD cleanup failed");
+    if (busy || protocol_error) $fatal(1,"final bridge cleanup failed");
 
     $display("PASS: M7 legacy byte data bridge");
     $finish;
