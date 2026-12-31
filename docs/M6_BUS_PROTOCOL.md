@@ -3,8 +3,9 @@
 `rtl/cpu8086_pin.sv` combines the architectural core with the multiplexed
 minimum-mode bus bridge in `rtl/biu/pin_bus_8086.sv`. The wrapper exposes
 `ALE`, `BHE#/S7`, `AD[15:0]`, `A16/S3`-`A19/S6`, `M/IO#`, `DT/R#`, `DEN#`,
-`RD#`, `WR#`, `READY`, `INTA#`, `LOCK#`, `HOLD`, `HLDA`, and active-low
-`TEST#`.
+`RD#`, `WR#`, `READY`, `INTA#`, `HOLD`, `HLDA`, and active-low
+`TEST#`. `lock_n` is an internal verification sideband, not a minimum-mode
+package pin.
 
 ## Transaction semantics
 
@@ -14,8 +15,9 @@ The bridge transfers one byte or one aligned word per cycle:
   multiplexed upper pins, and asserts `ALE`.
 - T2 removes the address. Reads release `AD`; writes drive the selected byte
   lane(s) and assert `WR#`. `RD#` or `WR#`, `DEN#`, `DT/R#`, and `M/IO#`
-  control the transfer. DEN# remains active through T4 so the external data
-  transceiver preserves direction and data hold through cycle completion.
+  control the transfer. RD#/WR# are active in T2/T3/Tw. The physical 8086
+  deasserts DEN# midway through T4; this clock-state RTL model deasserts DEN#
+  on entry to T4, while write data remains driven through T4.
 - T3 samples `READY`. If it is low, `Tw` states are inserted until `READY` is
   high.
 - T4 releases the active transfer controls. A changed request can start its
@@ -58,10 +60,10 @@ bridge captures it and starts the next T1 without an intervening IDLE cycle.
 ## Bus lock
 
 Decoding `LOCK` (`F0`) sets the core lock state for the following instruction.
-The pin wrapper drives `LOCK#` low for that instruction and releases it when
-execution returns to an instruction boundary, or on halt or illegal opcode.
-`tb_cpu8086_pin` verifies a locked word read-modify-write asserts `LOCK#`
-during both memory controls.
+The core lock state remains active for the following instruction and blocks
+HOLD arbitration. The wrapper exposes this state through `lock_n` for
+verification; it is not a physical minimum-mode output. `tb_cpu8086_pin`
+checks that the lock state covers a locked word read-modify-write.
 
 ## Bus hold
 
@@ -101,11 +103,11 @@ unaligned word bus-cycle counts, services an INTR using a vector supplied on
 `AD[7:0]`, verifies `LOCK#`, and checks HOLD/HLDA bus release and resume.
 It also verifies that word reads, writes, and string moves wrapping from
 logical offset `FFFFh` to `0000h` use the same segment rather than incrementing
-the physical address into the next segment.
+the physical address into the next segment, and that HOLD is deferred across
+both bus cycles of an odd-address word transfer.
 
 This is not yet exact 8086 timing. The current bridge does not overlap prefetch
 with execution bus cycles, reproduce every original setup/hold interval, or
-provide exact phase-level `INTA#` and HOLD/HLDA timing. The exported `lock_n` signal is currently a verification sideband for the
-internal lock state, not a package pin in minimum mode (pin 29 is `WR#` in
-minimum mode; `LOCK` occupies that pin in maximum mode). Exact package-mode
+provide exact phase-level `INTA#` and HOLD/HLDA timing. Pin 29 is `WR#` in
+minimum mode; `LOCK` occupies that pin in maximum mode. Exact package-mode
 pin multiplexing and half-clock setup/hold timing remain M6 work.
