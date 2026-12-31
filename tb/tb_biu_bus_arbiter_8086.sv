@@ -59,16 +59,24 @@ module tb_biu_bus_arbiter_8086;
       $fatal(1,"fetch response was routed to the wrong owner");
     tick(); bus_response_valid=0;
 
-    // HOLD blocks new grants but does not cancel an accepted transaction.
-    hold=1; data_valid=1; fetch_valid=1; #1;
-    if(bus_valid || data_ready || fetch_ready)
-      $fatal(1,"arbiter issued a request while HOLD was asserted");
-    hold=0; bus_ready=1; #1;
-    if(!bus_valid || !data_ready)
-      $fatal(1,"arbiter failed to resume data priority after HOLD");
+    // HOLD blocks speculative fetches, but a pending EU data cycle must
+    // finish before the core can acknowledge HOLD and assert HLDA.
+    hold=1; data_valid=1; fetch_valid=1; bus_ready=1; #1;
+    if(!bus_valid || !data_ready || fetch_ready || bus_address!==data_address)
+      $fatal(1,"HOLD blocked the pending EU data transaction or granted fetch");
+    tick(); bus_ready=0; data_valid=0;
+    if(!transaction_inflight || inflight_is_fetch)
+      $fatal(1,"HOLD data-cycle ownership was not retained");
+    bus_rdata_low=8'hc3; bus_response_valid=1; #1;
+    if(!data_response_valid) $fatal(1,"HOLD data completion was lost");
+    tick(); bus_response_valid=0;
+    #1;
+    if(bus_valid || fetch_ready)
+      $fatal(1,"HOLD allowed speculative prefetch after data completion");
+    hold=0;
 
     // LOCK suppresses speculative prefetch but never blocks the EU data owner.
-    data_valid=0; lock=1; #1;
+    lock=1; #1;
     if(bus_valid || fetch_ready)
       $fatal(1,"LOCK did not suppress speculative prefetch");
     data_valid=1; #1;
