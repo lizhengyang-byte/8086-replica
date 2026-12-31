@@ -1,5 +1,5 @@
 module tb_biu_m7_physical_8086;
-  logic clk=0,reset_n=0,enable=0,hold=0,flush=0;
+  logic clk=0,reset_n=0,enable=0,hold=0,lock=0,flush=0;
   logic [15:0] redirect_ip=0,cs=16'h4000;
   logic interrupt_enable=1;
   logic data_valid=0,data_ready;
