@@ -17,10 +17,6 @@ module prefetch_queue_6 (
   logic [2:0] accepted_count;
   logic [2:0] wr_ptr_plus1, wr_ptr_plus2;
 
-  function automatic logic [2:0] inc_ptr(input logic [2:0] ptr);
-    inc_ptr = (ptr == 3'd5) ? 3'd0 : ptr + 3'd1;
-  endfunction
-
   assign empty = (count == 3'd0);
   assign full = (count == 3'd6);
   assign pop_data = empty ? 8'h00 : mem[rd_ptr];
@@ -54,7 +50,7 @@ module prefetch_queue_6 (
         wr_ptr <= (push_count == 2'd2) ? wr_ptr_plus2 : wr_ptr_plus1;
       end
       if (do_pop)
-        rd_ptr <= inc_ptr(rd_ptr);
+        rd_ptr <= (rd_ptr == 3'd5) ? 3'd0 : rd_ptr + 3'd1;
       count <= count + accepted_count - (do_pop ? 3'd1 : 3'd0);
     end
   end
