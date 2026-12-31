@@ -76,7 +76,7 @@ module tb_biu_bus_arbiter_8086;
     hold=0;
 
     // LOCK suppresses speculative prefetch but never blocks the EU data owner.
-    lock=1; #1;
+    bus_ready=1; lock=1; #1;
     if(bus_valid || fetch_ready)
       $fatal(1,"LOCK did not suppress speculative prefetch");
     data_valid=1; #1;
