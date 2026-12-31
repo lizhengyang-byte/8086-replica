@@ -26,11 +26,11 @@ module tb_biu_bus_arbiter_8086;
     data_valid=1; data_address=20'h12340; data_write=1; data_word=1;
     data_wdata_low=8'h34; data_wdata_high=8'h12;
     fetch_valid=1; fetch_address=20'h20000; fetch_word=1;
-    #1;
+    bus_ready=1; #1;
     if(!bus_valid || bus_address!==20'h12340 || !bus_write || !bus_word ||
        !data_ready || fetch_ready)
       $fatal(1,"data request did not win arbitration");
-    bus_ready=1; tick(); bus_ready=0; data_valid=0;
+    tick(); bus_ready=0; data_valid=0;
     if(!transaction_inflight || inflight_is_fetch)
       $fatal(1,"data grant owner was not retained");
 
@@ -45,10 +45,10 @@ module tb_biu_bus_arbiter_8086;
     if(transaction_inflight) $fatal(1,"data response did not release bus");
 
     // With no data request, instruction fetch is granted.
-    #1;
+    bus_ready=1; #1;
     if(!bus_valid || bus_address!==20'h20000 || !bus_word || !fetch_ready)
       $fatal(1,"prefetch request was not granted when bus became idle");
-    bus_ready=1; tick(); bus_ready=0;
+    tick(); bus_ready=0;
     if(!transaction_inflight || !inflight_is_fetch)
       $fatal(1,"fetch grant owner was not retained");
     bus_rdata_low=8'hb8; bus_rdata_high=8'h34; bus_response_valid=1; #1;
@@ -61,7 +61,7 @@ module tb_biu_bus_arbiter_8086;
     hold=1; data_valid=1; fetch_valid=1; #1;
     if(bus_valid || data_ready || fetch_ready)
       $fatal(1,"arbiter issued a request while HOLD was asserted");
-    hold=0; #1;
+    hold=0; bus_ready=1; #1;
     if(!bus_valid || !data_ready)
       $fatal(1,"arbiter failed to resume data priority after HOLD");
     $display("PASS: BIU bus arbiter data priority, in-flight ownership and HOLD");
