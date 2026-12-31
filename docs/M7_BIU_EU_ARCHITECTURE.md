@@ -234,8 +234,11 @@ EU must stall on queue underflow; it must never consume invalid data.
 
 The BIU-side building blocks are implemented in
 `rtl/biu/biu_prefetch_scheduler_8086.sv`, `rtl/biu/prefetch_queue_6.sv`, and
-`rtl/biu/biu_instruction_frontend_8086.sv`. The third module integrates the
+`rtl/biu/biu_instruction_frontend_8086.sv`, and
+`rtl/biu/biu_bus_arbiter_8086.sv`. The instruction frontend integrates the
 scheduler with the six-byte queue and presents a separate EU pop interface.
+The bus arbiter gives EU data/I/O requests priority over new prefetches and
+keeps ownership of an accepted transaction until its response returns.
 This frontend is still not wired into the M5 core or minimum-mode pin wrapper.
 
 Current contract:
@@ -257,11 +260,15 @@ Current contract:
 - The integrated frontend exposes an EU-facing byte stream (`eu_data`,
   `eu_empty`, `eu_pop`) independently of the BIU bus request/response ports;
   it also latches a protocol error if a response cannot be enqueued.
+- The standalone bus arbiter selects pending EU data/I/O work before speculative
+  fetches, blocks new grants during HOLD, and routes the completion response
+  to the requester that owned the accepted transaction.
 
 Directed tests are `tb/tb_biu_prefetch_scheduler_8086.sv`,
 `tb/tb_prefetch_queue_6.sv`, `tb/tb_biu_prefetch_path_8086.sv`, and
-`tb/tb_biu_instruction_frontend_8086.sv`. They are included in the matching
-Make targets, aggregate `make test`, and `make lint`.
+`tb/tb_biu_instruction_frontend_8086.sv`, and
+`tb/tb_biu_bus_arbiter_8086.sv`. They are included in the matching Make
+ targets, aggregate `make test`, and `make lint`.
 
 This is a verified BIU frontend building block, not yet a complete M7
 integration. The next refactor must replace the M5 core's internal byte-fetch
