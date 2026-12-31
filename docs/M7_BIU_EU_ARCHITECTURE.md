@@ -372,8 +372,10 @@ pins.
 
 LOCK is now carried into the BIU arbiter. While LOCK is asserted, speculative
 instruction fetch grants are suppressed, but EU data requests remain eligible;
-this avoids deadlocking a locked read/modify/write sequence. HOLD is masked
-from the BIU while LOCK or INTA owns the bus. The INTA sequencer is overlaid on
+this avoids deadlocking a locked read/modify/write sequence. HOLD suppresses
+speculative fetch grants, but does not block a pending EU data cycle: the core
+must complete its current byte/word operation before it can assert HLDA. HOLD
+is masked from the BIU while LOCK or INTA owns the bus. The INTA sequencer is overlaid on
 the physical pin outputs and keeps the AD bus released for the external
 interrupt controller to supply the vector during the second acknowledge cycle.
 The prefetch engine is disabled from the start of the core's INTA request until
@@ -396,3 +398,16 @@ resumption of the interrupted instruction stream through the integrated M7
 physical bus. This supplements the sequencer unit test with a full CPU/BIU/pin
 path. It does not yet replace phase-by-phase waveform checks or randomized
 READY testing.
+
+
+### HOLD boundary correction
+
+The arbiter's HOLD policy was tightened after reviewing the core's byte-phase
+word protocol. HOLD must not prevent the EU's pending memory or I/O transaction
+from being accepted; otherwise the core can wait for `mem_ready/io_ready`
+while the BIU refuses the request, and can never reach the boundary at which
+HLDA is legal. The arbiter now allows EU data grants during HOLD while
+suppressing speculative fetch grants. The core's existing `hold_pending`
+logic controls when requests stop and when HLDA can be asserted. The arbiter
+regression verifies that a pending data transaction completes under HOLD,
+then no new prefetch is granted.
