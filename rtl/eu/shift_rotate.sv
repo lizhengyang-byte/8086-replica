@@ -20,6 +20,10 @@ module shift_rotate #(
     always_comb begin
         cur = value;
         cur_carry = carry_in;
+        old_carry = carry_in;
+        result = value;
+        carry_out = carry_in;
+        overflow = 1'b0;
         for (i = 0; i < 256; i = i + 1) begin
             if (i < count) begin
                 case (op)
