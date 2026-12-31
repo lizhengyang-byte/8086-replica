@@ -47,7 +47,7 @@ logic bus_m_io_n,bus_dt_r_n,bus_den_n,bus_rd_n,bus_wr_n;
 logic core_inta_n,inta_active;
 logic core_hlda,core_bus_lock;
 logic inta_cycle_active,inta_cycle_ale,inta_cycle_den_n;
-logic inta_cycle_inta_n,inta_cycle_ready;
+logic inta_cycle_inta_n,inta_cycle_ready,inta_cycle_first;
  logic [7:0] intr_vector;
 
  assign inta_active=!core_inta_n;
@@ -69,7 +69,7 @@ logic inta_cycle_inta_n,inta_cycle_ready;
    rd_n=1'bz; wr_n=1'bz;
   end else if(inta_cycle_active) begin
    ale=inta_cycle_ale;
-   bhe_n=1'b1;
+   bhe_n=(inta_cycle_first && inta_cycle_ale) ? 1'b0 : 1'b1;
    a16_s3=1'b0; a17_s4=1'b0; a18_s5=1'b0; a19_s6=1'b0;
    m_io_n=1'b0; dt_r_n=1'b0; den_n=inta_cycle_den_n;
    rd_n=1'b1; wr_n=1'b1;
@@ -208,7 +208,7 @@ logic inta_cycle_inta_n,inta_cycle_ready;
   .ready(ready),.bridge_busy(bridge_busy),
   .core_ready(inta_cycle_ready),.active(inta_cycle_active),
   .ale(inta_cycle_ale),.den_n(inta_cycle_den_n),
-  .inta_n(inta_cycle_inta_n)
+   .inta_n(inta_cycle_inta_n),.first_cycle(inta_cycle_first)
  );
 
  cpu8086_m5 #(.RESET_CS(RESET_CS)) u_core (
