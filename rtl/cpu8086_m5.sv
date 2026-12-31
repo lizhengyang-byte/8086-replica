@@ -249,15 +249,15 @@ module cpu8086_m5 #(
     if (is_byte_op) begin
      if (dest_value[7:0]==8'd0) div_error=1'b1;
      else begin
-      div_quotient=gpr[0]/dest_value[7:0];
-      div_remainder=gpr[0]%dest_value[7:0];
+      div_quotient={16'b0,gpr[0]}/{24'b0,dest_value[7:0]};
+      div_remainder={16'b0,gpr[0]}%{24'b0,dest_value[7:0]};
       if (div_quotient[15:8]!=8'd0) div_error=1'b1;
      end
     end else begin
      if (dest_value==16'd0) div_error=1'b1;
      else begin
-      div_quotient={gpr[2],gpr[0]}/dest_value;
-      div_remainder={gpr[2],gpr[0]}%dest_value;
+      div_quotient={gpr[2],gpr[0]}/{16'b0,dest_value};
+      div_remainder={gpr[2],gpr[0]}%{16'b0,dest_value};
       if (div_quotient[31:16]!=16'd0) div_error=1'b1;
      end
     end
@@ -550,19 +550,6 @@ module cpu8086_m5 #(
     io_req=1'b0; io_we=1'b0;
    end
    queue_push=!hold_pending && fetch_active && mem_ready;
-  queue_pop=!queue_empty &&
-    (state==ST_OPCODE || state==ST_IMM_LO || state==ST_IMM_HI ||
-     state==ST_MODRM || state==ST_DISP_LO || state==ST_DISP_HI ||
-     state==ST_JMP_DISP || state==ST_ALU_IMM_LO || state==ST_ALU_IMM_HI ||
-     state==ST_MOV_IMM_LO || state==ST_MOV_IMM_HI ||
-     state==ST_MOFFS_LO || state==ST_MOFFS_HI ||
-     state==ST_FAR_SEG_LO || state==ST_FAR_SEG_HI);
-  queue_flush=jump_commit || far_jump_commit || call_commit || ret_commit ||
-              pop_cs_commit || int_commit || iret_commit ||
-              (state==ST_IMM_HI && is_near_jmp && queue_pop) ||
-              (state==ST_MODRM_DECODE && is_ff_jmp && mod==2'b11) ||
-              (state==ST_MEM_RHI && is_ff_jmp && mem_ready) ||
-              (state==ST_MEM_RHI && is_ff_far_jmp && ff_far_phase==1'b1 && mem_ready);
  end
 
  prefetch_queue u_prefetch(
@@ -676,7 +663,21 @@ module cpu8086_m5 #(
   end
  end
 
- assign jump_commit=(state==ST_JMP_DISP) && !queue_empty && branch_taken;
+   assign queue_pop=!queue_empty &&
+    (state==ST_OPCODE || state==ST_IMM_LO || state==ST_IMM_HI ||
+     state==ST_MODRM || state==ST_DISP_LO || state==ST_DISP_HI ||
+     state==ST_JMP_DISP || state==ST_ALU_IMM_LO || state==ST_ALU_IMM_HI ||
+     state==ST_MOV_IMM_LO || state==ST_MOV_IMM_HI ||
+     state==ST_MOFFS_LO || state==ST_MOFFS_HI ||
+     state==ST_FAR_SEG_LO || state==ST_FAR_SEG_HI);
+  assign queue_flush=jump_commit || far_jump_commit || call_commit || ret_commit ||
+                     pop_cs_commit || int_commit || iret_commit ||
+                     (state==ST_IMM_HI && is_near_jmp && queue_pop) ||
+                     (state==ST_MODRM_DECODE && is_ff_jmp && mod==2'b11) ||
+                     (state==ST_MEM_RHI && is_ff_jmp && mem_ready) ||
+                     (state==ST_MEM_RHI && is_ff_far_jmp && ff_far_phase==1'b1 && mem_ready);
+
+assign jump_commit=(state==ST_JMP_DISP) && !queue_empty && branch_taken;
 assign call_commit=(state==ST_MEM_WHI) &&
                    (is_near_call || is_ff_call ||
                     (is_far_call && far_call_phase==1'b1)) && mem_ready;
@@ -751,7 +752,7 @@ assign far_jump_commit=(state==ST_FAR_SEG_HI) && is_far_jmp && queue_pop;
       if (nmi_pending) begin
        int_vector<=8'h02;
          data_offset<=16'h0008;
-       data_address<=20'h00000+{8'h02,2'b00};
+       data_address<={10'b0,8'h02,2'b00};
        data_segment_status<=2'b11;
        nmi_pending<=1'b0;
        state<=ST_INT_GET_OFF_LO;
@@ -777,7 +778,7 @@ assign far_jump_commit=(state==ST_FAR_SEG_HI) && is_far_jmp && queue_pop;
       int_ip<=ip;
       int_push_phase<=2'd0;
       data_offset<=16'h0004;
-      data_address<=20'h00000+{8'h01,2'b00};
+      data_address<={10'b0,8'h01,2'b00};
       data_segment_status<=2'b11;
       is_int<=1'b1; is_int_imm<=1'b0; is_iret<=1'b0;
       tf_pending<=1'b0;
@@ -1097,12 +1098,12 @@ assign far_jump_commit=(state==ST_FAR_SEG_HI) && is_far_jmp && queue_pop;
      state<=ST_OPCODE;
     end else if (opcode==8'h37) begin
      // AAA increments AH and clears the high nibble of AL when needed.
-     gpr[0]<={gpr[0][15:8]+(bcd_ah_inc ? 16'd1 : 16'd0),bcd_al};
+     gpr[0]<={gpr[0][15:8]+(bcd_ah_inc ? 8'd1 : 8'd0),bcd_al};
      seg_override_valid<=1'b0;
      state<=ST_OPCODE;
     end else if (opcode==8'h3f) begin
      // AAS decrements AH and clears the high nibble of AL when needed.
-     gpr[0]<={gpr[0][15:8]-(bcd_ah_dec ? 16'd1 : 16'd0),bcd_al};
+     gpr[0]<={gpr[0][15:8]-(bcd_ah_dec ? 8'd1 : 8'd0),bcd_al};
      seg_override_valid<=1'b0;
      state<=ST_OPCODE;
     end else if (opcode==8'hd6) begin
@@ -1195,7 +1196,7 @@ assign far_jump_commit=(state==ST_FAR_SEG_HI) && is_far_jmp && queue_pop;
       int_ip<=ip;
       int_push_phase<=2'd0;
       data_offset<=16'h000c;
-      data_address<=20'h00000+{8'h03,2'b00};
+      data_address<={10'b0,8'h03,2'b00};
       data_segment_status<=2'b11;
       state<=ST_INT_GET_OFF_LO;
      end else if (opcode==8'hce) begin
@@ -1208,7 +1209,7 @@ assign far_jump_commit=(state==ST_FAR_SEG_HI) && is_far_jmp && queue_pop;
        int_ip<=ip;
        int_push_phase<=2'd0;
         data_offset<=16'h0010;
-       data_address<=20'h00000+{8'h04,2'b00};
+       data_address<={10'b0,8'h04,2'b00};
        data_segment_status<=2'b11;
        state<=ST_INT_GET_OFF_LO;
       end else begin
@@ -1309,7 +1310,7 @@ assign far_jump_commit=(state==ST_FAR_SEG_HI) && is_far_jmp && queue_pop;
        int_ip<=ip+16'd1;
        int_push_phase<=2'd0;
         data_offset<=16'h0000;
-       data_address<=20'h00000+{8'h00,2'b00};
+       data_address<=20'h00000;
        data_segment_status<=2'b11;
        is_int<=1'b1; is_int_imm<=1'b0; is_iret<=1'b0;
        is_aam_aad<=1'b0;
@@ -1325,8 +1326,8 @@ assign far_jump_commit=(state==ST_FAR_SEG_HI) && is_far_jmp && queue_pop;
       int_flags<=flags;
       int_ip<=ip+16'd1;
       int_push_phase<=2'd0;
-      data_offset<={queue_data,2'b00};
-      data_address<=20'h00000+{queue_data,2'b00};
+      data_offset<={6'b0,queue_data,2'b00};
+      data_address<={10'b0,queue_data,2'b00};
       data_segment_status<=2'b11;
       is_int<=1'b1;
       is_int_imm<=1'b0;
@@ -1844,8 +1845,8 @@ assign far_jump_commit=(state==ST_FAR_SEG_HI) && is_far_jmp && queue_pop;
     ST_INTA_T1: if (io_ready) state<=ST_INTA_T2;
     ST_INTA_T2: if (io_ready) begin
      int_vector<=intr_vector;
-      data_offset<={intr_vector,2'b00};
-     data_address<=20'h00000+{intr_vector,2'b00};
+      data_offset<={6'b0,intr_vector,2'b00};
+     data_address<={10'b0,intr_vector,2'b00};
      data_segment_status<=2'b11;
      state<=ST_INT_GET_OFF_LO;
     end
@@ -2053,7 +2054,7 @@ assign far_jump_commit=(state==ST_FAR_SEG_HI) && is_far_jmp && queue_pop;
        if (nmi_pending) begin
         int_vector<=8'h02;
          data_offset<=16'h0008;
-        data_address<=20'h00000+{8'h02,2'b00};
+        data_address<={10'b0,8'h02,2'b00};
         data_segment_status<=2'b11;
         nmi_pending<=1'b0;
         state<=ST_INT_GET_OFF_LO;
@@ -2136,7 +2137,7 @@ assign far_jump_commit=(state==ST_FAR_SEG_HI) && is_far_jmp && queue_pop;
       state<=ST_EXEC;
      end else if (is_byte_op) begin
       if (is_neg) begin
-       dest_value<=8'h00;
+       dest_value<=16'h0000;
        src_value<={8'h00,mem_rdata};
        memory_destination<=1'b1;
       end else if (decoder_direction) begin
@@ -2392,7 +2393,7 @@ assign far_jump_commit=(state==ST_FAR_SEG_HI) && is_far_jmp && queue_pop;
       int_ip<=ip;
       int_push_phase<=2'd0;
       data_offset<=16'h0000;
-      data_address<=20'h00000+{8'h00,2'b00};
+      data_address<=20'h00000;
       data_segment_status<=2'b11;
       state<=ST_INT_GET_OFF_LO;
       end else if (reg_field==3'd4 || reg_field==3'd5) begin
@@ -2533,7 +2534,7 @@ assign far_jump_commit=(state==ST_FAR_SEG_HI) && is_far_jmp && queue_pop;
      if (nmi_pending) begin
       int_vector<=8'h02;
       data_offset<=16'h0008;
-      data_address<=20'h00000+{8'h02,2'b00};
+      data_address<={10'b0,8'h02,2'b00};
       data_segment_status<=2'b11;
       nmi_pending<=1'b0;
       state<=ST_INT_GET_OFF_LO;
@@ -2548,7 +2549,7 @@ assign far_jump_commit=(state==ST_FAR_SEG_HI) && is_far_jmp && queue_pop;
       if (nmi_pending) begin
        int_vector<=8'h02;
        data_offset<=16'h0008;
-       data_address<=20'h00000+{8'h02,2'b00};
+       data_address<={10'b0,8'h02,2'b00};
        data_segment_status<=2'b11;
        nmi_pending<=1'b0;
        state<=ST_INT_GET_OFF_LO;
