@@ -385,3 +385,14 @@ the external multiplexed bus model. It checks architectural state, memory
 contents and protocol-error status. This is a simulation-level integration
 gate; INTA, LOCK and HOLD still require dedicated end-to-end scenarios and
 randomized wait-state schedules before M7 can be considered complete.
+
+
+### End-to-end INTA and IRET path
+
+`tb/tb_cpu8086_m7_inta.sv` supplies an interrupt type on AD[7:0] during the
+second physical INTA# cycle, checks that exactly two acknowledge pulses occur,
+and runs the interrupt-vector-table reads, stack pushes, handler IRET and
+resumption of the interrupted instruction stream through the integrated M7
+physical bus. This supplements the sequencer unit test with a full CPU/BIU/pin
+path. It does not yet replace phase-by-phase waveform checks or randomized
+READY testing.
