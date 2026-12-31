@@ -288,12 +288,24 @@ Directed tests are `tb/tb_biu_prefetch_scheduler_8086.sv`,
 `tb/tb_biu_m7_physical_8086.sv`. They are included in the matching Make
 targets, aggregate `make test`, and `make lint`.
 
-The standalone M7 BIU now reaches a physical minimum-mode bus adapter and is
-verified with an external tri-state memory model. It is still not the active
-BIU inside `cpu8086_m5` / `cpu8086_pin`: the next refactor must replace the M5
-core's internal byte-fetch path and connect its EU data requests to this BIU
-interface. Until that migration and the full legacy regression pass, the
-existing M5 byte-fetch path remains authoritative.
+The M7 queue consumer is now exposed on `cpu8086_m5` through the optional
+`biu_external_enable`, `biu_queue_data`, `biu_queue_empty`, and
+`biu_queue_pop` ports. The core exports `biu_flush`, `biu_redirect_ip`, and
+`biu_redirect_cs` so an external BIU can invalidate stale prefetched bytes
+and restart at the architecturally selected target in the same cycle.
+The legacy internal fetch path remains the default when external mode is
+disabled. A dedicated regression supplies instruction bytes from an external
+queue, verifies MOV execution, takes a short branch, checks the redirect/flush,
+and confirms the legacy fetch bus remains inactive.
+
+This is the first EU/BIU integration seam, not the completed M7 migration.
+The physical BIU is not yet connected to the M5 core's memory and I/O operand
+request protocol. The next stage must bridge the core's level-style
+`mem_req`/`mem_ready` and `io_req`/`io_ready` semantics to the BIU's
+accepted-request/completion protocol, including byte/word assembly, odd
+addresses, INTA sequencing, HOLD and LOCK. The existing M5 byte-fetch path
+remains the compatibility default until the complete integrated system and
+all legacy regressions pass.
 
 ## 11. Exit criteria
 
