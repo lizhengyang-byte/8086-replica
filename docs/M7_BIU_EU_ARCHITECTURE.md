@@ -1,0 +1,239 @@
+# M7 BIU/EU Architecture and Implementation Specification
+
+## 1. Objective
+
+M7 separates the current instruction-execution flow from the bus interface
+responsibilities. The goal is not merely to increase bus width. It is to model
+the defining 8086 organization: an Execution Unit (EU) consumes instruction
+bytes from a six-byte queue while the Bus Interface Unit (BIU) independently
+prefetches code, services data and I/O requests, and arbitrates ownership of
+the external bus.
+
+M7 is downstream of the current M6 functional pin bridge. It must preserve the
+M5 architectural regression and the M6 pin-level regression as compatibility
+gates.
+
+## 2. Target block decomposition
+
+The target hierarchy is:
+
+```text
+cpu8086_m7
+├── eu8086
+│   ├── instruction_decoder
+│   ├── execution_controller
+│   ├── register_file
+│   ├── alu8 / alu16 / shift_rotate
+│   └── interrupt_and_flag_control
+├── biu8086
+│   ├── segmented_address_generator
+│   ├── prefetch_queue_6
+│   ├── prefetch_scheduler
+│   ├── data_request_adapter
+│   ├── bus_arbiter
+│   └── pin_bus_8086
+└── external_minimum_mode_bus
+```
+
+The EU must not directly own physical memory pins. It presents logical
+requests to the BIU and consumes queue bytes through a ready/valid-style
+interface. The BIU is the only block that owns address/data/control pins.
+
+## 3. Request interfaces
+
+### 3.1 EU-to-BIU data request
+
+The data request channel carries:
+
+| Field | Width | Meaning |
+|---|---:|---|
+| data_valid | 1 | Request is present |
+| data_ready | 1 | BIU accepted/completed according to transaction contract |
+| data_write | 1 | Read or write |
+| data_io | 1 | Memory or I/O |
+| data_address | 20 | Physical address |
+| data_width | 1 | Byte or word |
+| data_segment | 2 | ES/SS/CS/DS source tag |
+| data_wdata | 16 | Write payload |
+| data_rdata | 16 | Read payload |
+| data_id | implementation-defined | Optional transaction identity |
+
+A request remains stable until accepted. Completion is reported exactly once.
+A word request is a single logical operation even if an odd address requires
+two physical bus cycles.
+
+### 3.2 EU instruction-byte consumer
+
+The EU consumes one byte at a time:
+
+- queue_valid: at least one byte is available;
+- queue_data: oldest byte;
+- queue_ip: logical IP associated with that byte;
+- queue_pop: consume exactly one byte.
+
+The EU may stall instruction decode when queue_valid is false. It must not
+advance architectural IP merely because a byte was prefetched.
+
+### 3.3 BIU prefetch producer
+
+The BIU owns fetch_ip and the six-byte FIFO. It appends bytes only after a
+completed bus read and only when the fetch epoch still matches the active
+queue epoch.
+
+## 4. Six-byte queue model
+
+Let queue capacity be Q=6, occupancy at cycle k be q[k], consumed bytes be
+c[k] in {0,1}, and fetched bytes be f[k] in {0,1,2}. Then:
+
+[
+q[k+1] = q[k] - c[k] + f[k]
+]
+
+subject to:
+
+[
+0 le q[k] le 6,qquad f[k] le 6-q[k]+c[k]
+]
+
+An EU byte request stalls when q[k]=0. A BIU prefetch is eligible only if the
+queue has sufficient free space for the selected physical transfer.
+
+The FIFO must support simultaneous push and pop without changing occupancy
+when f[k]=c[k]=1. A branch, far transfer, interrupt entry or other architected
+control-flow redirection flushes the queue and increments a fetch epoch.
+
+Each outstanding prefetch request carries the epoch at issue time. A response
+from an old epoch may complete electrically, but must not be inserted into
+the new instruction stream.
+
+## 5. Word-prefetch policy
+
+The 8086 has a 16-bit external data bus and fetches the instruction stream as
+words where alignment and queue space permit.
+
+Let the logical fetch offset be F and physical address be:
+
+[
+PA = ((CS ll 4) + F) mod 2^{20}
+]
+
+The scheduler applies:
+
+1. If PA is even and at least two queue slots are free, issue an aligned word
+   fetch and append low byte then high byte.
+2. If PA is odd, the first transfer selects the upper byte lane and appends
+   one byte. The next fetch address is even and may use a word cycle if at
+   least two slots are then free.
+3. If fewer than two queue slots are available, do not overrun the FIFO.
+4. A taken control transfer invalidates prefetched bytes and outstanding fetch
+   responses from the prior epoch.
+5. Data and I/O requests take priority over new prefetch requests. An active
+   bus cycle is not preempted except by the documented bus-ownership rules.
+
+This policy must be checked against Intel's documented BIU behavior and
+instruction-queue timing before being labelled cycle-accurate.
+
+## 6. Bus arbitration
+
+The BIU arbitrates among:
+
+1. An active, non-preemptible bus cycle.
+2. The second physical byte cycle of an odd-address word transaction.
+3. Interrupt-acknowledge sequence.
+4. EU data or I/O request.
+5. Instruction prefetch request.
+6. Idle state.
+
+LOCK inhibits external bus handoff for the protected instruction. HOLD may be
+acknowledged only at a permitted bus boundary, never between the two physical
+cycles of an odd-address word transfer and never before the complete two-cycle
+INTA sequence has finished.
+
+The exact priority between a pending data request and the second INTA cycle
+is fixed by the interrupt state machine: once the interrupt-acknowledge
+sequence begins, both acknowledge cycles complete before another requester
+uses the bus.
+
+## 7. Throughput and queue-stall model
+
+For a bus clock frequency f_clk and N inserted wait states, one basic bus
+cycle occupies approximately (4+N) clock periods.
+
+An aligned word prefetch transfers two bytes:
+
+[
+R_{word} = rac{2 f_{clk}}{4+N}quad 	ext{bytes/s}
+]
+
+An isolated byte transfer moves one byte:
+
+[
+R_{byte} = rac{f_{clk}}{4+N}quad 	ext{bytes/s}
+]
+
+These are idealized bus payload rates. They exclude idle cycles, arbitration,
+turnaround, odd-address penalties and data cycles. Effective instruction
+throughput depends on the balance between EU byte consumption and BIU
+prefetch production.
+
+A first-order queue stability condition is:
+
+[
+E[f[k]] ge E[c[k]]
+]
+
+over a sufficiently long interval. When the BIU cannot sustain EU demand, the
+EU must stall on queue underflow; it must never consume invalid data.
+
+## 8. Required verification
+
+### Unit level
+
+- FIFO simultaneous push/pop at empty, one-entry, near-full and full states.
+- Queue flush with an outstanding old-epoch prefetch.
+- Address alignment and physical wrap at offset FFFFh.
+- Word fetch lane mapping at even and odd addresses.
+- Request stability and exactly-once completion.
+
+### Integration level
+
+- Sequential code fetch with aligned word fills.
+- Entry at odd IP followed by aligned word fetches.
+- Queue full while EU consumes bytes.
+- EU queue underflow and resume.
+- Data read/write while prefetch is pending.
+- Taken short/near/far branches flush stale prefetched bytes.
+- Interrupt entry flushes the correct instruction stream and returns to the
+  correct logical IP.
+- Odd-address word data operation prevents HOLD between its two bus cycles.
+- LOCK and INTA prevent HOLD for their protected intervals.
+
+### Differential and timing level
+
+- Compare architectural state against an independent 8086-compatible emulator.
+- Compare bus transaction traces against a reference timing table.
+- Run constrained-random READY schedules and randomized instruction streams.
+- Add assertions for FIFO bounds, request stability, no stale-epoch enqueue,
+  no bus contention and no illegal HOLD grant.
+
+## 9. Refactoring sequence
+
+1. Extract the existing FIFO from cpu8086_m5 into a reusable BIU-owned module
+   without changing architectural behavior.
+2. Add a distinct prefetch request classification to the current memory port.
+3. Add a 16-bit fetch response path and two-byte enqueue handshake.
+4. Move fetch_ip and queue flush/epoch ownership into the BIU.
+5. Split EU data requests from instruction fetch requests.
+6. Add BIU arbitration and explicit bus ownership state.
+7. Preserve a compatibility wrapper that runs the existing M5 instruction
+   regression unchanged.
+8. Replace byte-prefetch integration tests with word-prefetch tests while
+   retaining all M4/M5 architectural and M6 pin regressions.
+
+## 10. Exit criteria
+
+M7 is accepted only when word prefetch, six-byte queue semantics, data-priority
+arbitration, branch/interrupt flushes, EU stalls, and external pin traces all
+pass directed and constrained-random verification on the same commit. It is
+not accepted merely because the new modules compile or the FIFO unit test
+passes.
