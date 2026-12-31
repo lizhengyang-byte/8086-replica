@@ -5,6 +5,7 @@ module tb_cpu8086_m7_pin;
   logic a16_s3,a17_s4,a18_s5,a19_s6;
   logic m_io_n,dt_r_n,den_n,rd_n,wr_n;
   logic ready=1,intr=0,nmi=0,hold=0,test_n=0;
+  logic [7:0] ready_lfsr=8'hA5;
   logic hlda,inta_n,lock_n,halted,illegal_opcode,protocol_error;
   logic [15:0] ax,bx,cx,dx,sp,bp,si,di,ip,cs,ds,ss,es,flags;
   logic [15:0] fetch_ip;
@@ -16,6 +17,11 @@ module tb_cpu8086_m7_pin;
   integer i,cycles;
 
   always #5 clk=~clk;
+  // Deterministic pseudo-random READY stalls exercise T3/Tw backpressure.
+  always @(negedge clk) begin
+    ready_lfsr <= {ready_lfsr[6:0],ready_lfsr[7]^ready_lfsr[5]^ready_lfsr[4]^ready_lfsr[3]};
+    ready <= ready_lfsr[0] | ready_lfsr[1];
+  end
   always_comb begin
     if(latched_address[0])
       memory_bus_data={memory[latched_address[15:0]],memory[latched_address[15:0]-16'd1]};
