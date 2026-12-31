@@ -235,9 +235,12 @@ EU must stall on queue underflow; it must never consume invalid data.
 The BIU-side building blocks are implemented in
 `rtl/biu/biu_prefetch_scheduler_8086.sv`, `rtl/biu/prefetch_queue_6.sv`, and
 `rtl/biu/biu_instruction_frontend_8086.sv`, and
-`rtl/biu/biu_bus_arbiter_8086.sv`, and
-`rtl/biu/biu_m7_subsystem_8086.sv`. The subsystem composes the frontend and
-arbiter behind a single transaction-level external bus interface. It routes
+`rtl/biu/biu_bus_arbiter_8086.sv`, `rtl/biu/biu_m7_subsystem_8086.sv`,
+`rtl/biu/biu_m7_pin_adapter_8086.sv`, and
+`rtl/biu/biu_m7_physical_8086.sv`. The subsystem composes the frontend and
+arbiter behind a single transaction-level external bus interface; the
+physical top connects that interface to the minimum-mode ALE/AD/BHE#/RD#/WR#
+bus adapter. It routes
 fetch responses into the EU FIFO, routes data responses to the EU data client,
 and lets an accepted fetch finish before a waiting data request takes the bus.
 The arbiter gives EU data/I/O requests priority over new prefetches and keeps
@@ -270,19 +273,27 @@ Current contract:
   tested with a pending data request arriving during an accepted prefetch,
   correct completion routing, resumed sequential prefetch, EU queue consumption,
   and odd-address redirect.
+- `biu_m7_pin_adapter_8086` holds accepted requests stable through physical
+  T1-T4 timing and returns read data during T3/Tw. It has directed tests for
+  aligned word reads, odd-byte high-lane reads, and dual-lane word writes.
+- `biu_m7_physical_8086` composes the transaction-level subsystem and physical
+  pin adapter. Its end-to-end test uses a tri-state AD memory model to verify
+  word prefetch, EU data priority, instruction-byte order, and odd-IP redirect.
 
 Directed tests are `tb/tb_biu_prefetch_scheduler_8086.sv`,
 `tb/tb_prefetch_queue_6.sv`, `tb/tb_biu_prefetch_path_8086.sv`, and
 `tb/tb_biu_instruction_frontend_8086.sv`, and
 `tb/tb_biu_bus_arbiter_8086.sv`, and
-`tb/tb_biu_m7_subsystem_8086.sv`. They are included in the matching Make
- targets, aggregate `make test`, and `make lint`.
+`tb/tb_biu_m7_subsystem_8086.sv`, `tb/tb_biu_m7_pin_adapter_8086.sv`, and
+`tb/tb_biu_m7_physical_8086.sv`. They are included in the matching Make
+targets, aggregate `make test`, and `make lint`.
 
-This is a verified, transaction-level BIU subsystem, not yet a complete M7
-integration. The next refactor must replace the M5 core's internal byte-fetch
-path with this EU/BIU boundary and connect the subsystem to the minimum-mode
-pin wrapper's physical bus-cycle engine. Until then, the existing M5
-byte-fetch path remains authoritative.
+The standalone M7 BIU now reaches a physical minimum-mode bus adapter and is
+verified with an external tri-state memory model. It is still not the active
+BIU inside `cpu8086_m5` / `cpu8086_pin`: the next refactor must replace the M5
+core's internal byte-fetch path and connect its EU data requests to this BIU
+interface. Until that migration and the full legacy regression pass, the
+existing M5 byte-fetch path remains authoritative.
 
 ## 11. Exit criteria
 
