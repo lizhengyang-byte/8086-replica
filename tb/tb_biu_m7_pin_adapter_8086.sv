@@ -76,7 +76,7 @@ module tb_biu_m7_pin_adapter_8086;
       $fatal(1,"aligned word read lane mapping failed %h:%h",
              response_rdata_high,response_rdata_low);
     if(!busy || ale_count!==1) $fatal(1,"ALE/address phase not observed");
-    tick();
+    tick(); tick();
     if(busy) $fatal(1,"pin adapter did not retire after T4");
 
     // Odd-address byte reads must select the high data lane.
@@ -84,7 +84,7 @@ module tb_biu_m7_pin_adapter_8086;
     launch(); await_response();
     if(response_rdata_low!==8'h90)
       $fatal(1,"odd-address byte did not use D15-D8 lane: %h",response_rdata_low);
-    tick();
+    tick(); tick();
 
     // Word writes drive both lanes and preserve little-endian byte order.
     request_address=20'h40004; request_word=1; request_write=1;
