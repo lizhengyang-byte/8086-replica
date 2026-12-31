@@ -4,7 +4,7 @@ module biu_m7_physical_8086 #(
   parameter logic [3:0] EPOCH_WIDTH = 4
 ) (
   input logic clk, reset_n,
-  input logic enable, hold, flush,
+  input logic enable, hold, lock, flush,
   input logic [15:0] redirect_ip, cs,
   input logic interrupt_enable,
 
@@ -44,7 +44,7 @@ module biu_m7_physical_8086 #(
   biu_m7_subsystem_8086 #(
     .RESET_IP(RESET_IP), .EPOCH_WIDTH(EPOCH_WIDTH)
   ) u_biu (
-    .clk(clk), .reset_n(reset_n), .enable(enable), .hold(hold),
+    .clk(clk), .reset_n(reset_n), .enable(enable), .hold(hold), .lock(lock),
     .flush(flush), .redirect_ip(redirect_ip), .cs(cs),
     .data_valid(data_valid), .data_ready(data_ready),
     .data_address(data_address), .data_write(data_write),
