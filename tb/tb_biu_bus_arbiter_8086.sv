@@ -1,5 +1,5 @@
 module tb_biu_bus_arbiter_8086;
-  logic clk=0,reset_n=0,hold=0;
+  logic clk=0,reset_n=0,hold=0,lock=0;
   logic data_valid=0,data_ready;
   logic [19:0] data_address=0;
   logic data_write=0,data_is_io=0,data_word=0;
@@ -66,7 +66,15 @@ module tb_biu_bus_arbiter_8086;
     hold=0; bus_ready=1; #1;
     if(!bus_valid || !data_ready)
       $fatal(1,"arbiter failed to resume data priority after HOLD");
-    $display("PASS: BIU bus arbiter data priority, in-flight ownership and HOLD");
+
+    // LOCK suppresses speculative prefetch but never blocks the EU data owner.
+    data_valid=0; lock=1; #1;
+    if(bus_valid || fetch_ready)
+      $fatal(1,"LOCK did not suppress speculative prefetch");
+    data_valid=1; #1;
+    if(!bus_valid || !data_ready || bus_address!==data_address)
+      $fatal(1,"LOCK incorrectly blocked an EU data transaction");
+    $display("PASS: BIU bus arbiter data priority, HOLD and LOCK");
     $finish;
   end
 endmodule
