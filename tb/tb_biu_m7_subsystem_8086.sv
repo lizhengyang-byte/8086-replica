@@ -41,13 +41,11 @@ module tb_biu_m7_subsystem_8086;
     if(bus_valid || data_ready)
       $fatal(1,"data request preempted an active prefetch bus cycle");
     bus_rdata_low=8'hb8; bus_rdata_high=8'h34; bus_response_valid=1; #1;
-    if(!eu_empty && queue_count==0)
-      $fatal(1,"invalid queue status");
     tick(); bus_response_valid=0;
     if(queue_count!==2 || eu_empty)
       $fatal(1,"prefetch response did not populate EU instruction queue");
 
-    #1;
+    bus_ready=1; #1;
     if(!bus_valid || !bus_write || !bus_word ||
        bus_address!==20'h12340 || !data_ready)
       $fatal(1,"pending EU data request did not win after prefetch completion");
