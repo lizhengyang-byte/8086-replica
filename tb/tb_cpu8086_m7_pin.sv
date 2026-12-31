@@ -7,6 +7,7 @@ module tb_cpu8086_m7_pin;
   logic ready=1,intr=0,nmi=0,test_n=0;
   logic hold_request=0,hold;
   logic hold_injected=0;
+  logic lock_data_started=0,lock_fetch_violation=0;
   logic [7:0] ready_lfsr=8'hA5;
   assign hold=hold_request;
   logic hlda,inta_n,lock_n,halted,illegal_opcode,protocol_error;
@@ -41,11 +42,19 @@ module tb_cpu8086_m7_pin;
     if(!reset_n) begin
       hold_request<=1'b0;
       hold_injected<=1'b0;
+      lock_data_started<=1'b0;
+      lock_fetch_violation<=1'b0;
     end else if(!hold_injected && ale && ad[15:0]==16'h0100) begin
       // Request HOLD during the first byte of an EU word store. The BIU must
       // finish the second byte before the core can assert HLDA.
       hold_request<=1'b1;
       hold_injected<=1'b1;
+    end
+    if(reset_n && ale && !lock_n) begin
+      if(ad[15:0]==16'h0100 || ad[15:0]==16'h0101)
+        lock_data_started<=1'b1;
+      else if(lock_data_started)
+        lock_fetch_violation<=1'b1;
     end
     if(ale)
       latched_address<={a19_s6,a18_s5,a17_s4,a16_s3,ad};
@@ -146,6 +155,32 @@ module tb_cpu8086_m7_pin;
              ax,memory[16'h0102],memory[16'h0101]);
     if(protocol_error)
       $fatal(1,"M7 odd-word integration protocol error");
+
+    // LOCK XCHG [0100h],AX: after the first operand bus cycle begins, no
+    // speculative instruction fetch may be interleaved before writeback.
+    @(negedge clk); reset_n=1'b0;
+    repeat(3) @(negedge clk);
+    memory[0]=8'hb8; memory[1]=8'h34; memory[2]=8'h12;
+    memory[3]=8'hf0; memory[4]=8'h87; memory[5]=8'h06;
+    memory[6]=8'h00; memory[7]=8'h01; memory[8]=8'hf4;
+    memory[16'h0100]=8'h78; memory[16'h0101]=8'h56;
+    reset_n=1'b1;
+    cycles=0;
+    while(!halted && !illegal_opcode && cycles<5000) begin
+      @(negedge clk);
+      cycles=cycles+1;
+    end
+    if(illegal_opcode || !halted)
+      $fatal(1,"M7 LOCK/XCHG integration failed to halt IP=%h",ip);
+    if(ax!==16'h5678 || memory[16'h0100]!==8'h34 ||
+       memory[16'h0101]!==8'h12)
+      $fatal(1,"M7 LOCK/XCHG result incorrect AX=%h mem=%h:%h",
+             ax,memory[16'h0101],memory[16'h0100]);
+    if(!lock_data_started || lock_fetch_violation || !lock_n)
+      $fatal(1,"M7 LOCK arbitration failed started=%b violation=%b lock_n=%b",
+             lock_data_started,lock_fetch_violation,lock_n);
+    if(protocol_error)
+      $fatal(1,"M7 LOCK integration protocol error");
     $display("PASS: M7 CPU + BIU + memory/I/O bridge + physical pin bus");
     $finish;
   end
