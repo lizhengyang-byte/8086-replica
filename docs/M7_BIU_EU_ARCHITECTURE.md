@@ -232,10 +232,11 @@ EU must stall on queue underflow; it must never consume invalid data.
 
 ## 10. Implemented RTL slice (M7 bring-up)
 
-The first BIU-side building blocks are implemented in
-`rtl/biu/biu_prefetch_scheduler_8086.sv` and `rtl/biu/prefetch_queue_6.sv`.
-They are deliberately standalone components at this stage; they are not yet
-connected to the M5 core or minimum-mode pin wrapper.
+The BIU-side building blocks are implemented in
+`rtl/biu/biu_prefetch_scheduler_8086.sv`, `rtl/biu/prefetch_queue_6.sv`, and
+`rtl/biu/biu_instruction_frontend_8086.sv`. The third module integrates the
+scheduler with the six-byte queue and presents a separate EU pop interface.
+This frontend is still not wired into the M5 core or minimum-mode pin wrapper.
 
 Current contract:
 
@@ -253,18 +254,20 @@ Current contract:
 - The new six-byte FIFO accepts one or two bytes atomically, supports a
   simultaneous pop, handles ring-pointer wrap, rejects an enqueue that would
   overflow, and flushes occupancy and pointers together.
+- The integrated frontend exposes an EU-facing byte stream (`eu_data`,
+  `eu_empty`, `eu_pop`) independently of the BIU bus request/response ports;
+  it also latches a protocol error if a response cannot be enqueued.
 
 Directed tests are `tb/tb_biu_prefetch_scheduler_8086.sv`,
-`tb/tb_prefetch_queue_6.sv`, and the integrated
-`tb/tb_biu_prefetch_path_8086.sv`. They are included in
-`make test-prefetch-scheduler`, `make test-prefetch-queue-6`,
-`make test-prefetch-path`, the aggregate `make test`, and `make lint`.
+`tb/tb_prefetch_queue_6.sv`, `tb/tb_biu_prefetch_path_8086.sv`, and
+`tb/tb_biu_instruction_frontend_8086.sv`. They are included in the matching
+Make targets, aggregate `make test`, and `make lint`.
 
-This is a verified architectural building block, not yet a complete M7
-integration. The next refactor must introduce the EU/BIU request boundary,
-connect the scheduler to the real six-byte queue, and route word responses
-through the minimum-mode bus wrapper. Until then, the existing M5 byte-fetch
-path remains authoritative.
+This is a verified BIU frontend building block, not yet a complete M7
+integration. The next refactor must replace the M5 core's internal byte-fetch
+path with this EU/BIU boundary and route word responses through the
+minimum-mode bus wrapper. Until then, the existing M5 byte-fetch path remains
+authoritative.
 
 ## 11. Exit criteria
 
