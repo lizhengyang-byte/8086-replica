@@ -32,11 +32,13 @@ Educational, incremental SystemVerilog reconstruction of the programmer-visible
 - Six-byte instruction prefetch FIFO.
 - Abstract READY-aware T1/T2/T3/Tw/T4 transaction controller.
 - Minimum-mode HOLD/HLDA bus arbitration that releases memory and I/O after
-  the current byte transaction, floats multiplexed address/data and control
-  pins after HLDA, and resumes when HOLD is removed.
+  the current bus transaction (including both byte cycles of an odd-address
+  word), floats multiplexed address/data and control pins after HLDA, and
+  resumes when HOLD is removed.
 - Active-low INTA# interrupt-acknowledge bus cycles for maskable INTR: two
-  full T1-T4 cycles precede the vector-table read and the controller-supplied
-  vector is latched from `AD[7:0]` on the second cycle.
+  full T1-T4 cycles precede the vector-table read; INTA# is active in T2/T3/Tw,
+  BHE# is low in the first INTA T1, and the controller-supplied vector is
+  latched from `AD[7:0]` on the second cycle.
 - Byte-wide core transaction interface with word metadata. The pin bridge
   coalesces aligned words into one two-lane cycle and splits unaligned words
   into two little-endian byte cycles. Data accesses take priority over
@@ -46,8 +48,9 @@ Educational, incremental SystemVerilog reconstruction of the programmer-visible
   states.
   Aligned word reads/writes use both byte lanes; superseded prefetch reads are
   canceled before stale data reaches the core.
-- Active-low `LOCK#` output driven for a locked instruction following the
-  `LOCK` prefix, including locked memory read-modify-write bus cycles.
+- Internal LOCK state blocks HOLD through the following locked instruction.
+  `lock_n` is exposed as a verification sideband; it is not a physical pin in
+  minimum mode (package pin 29 is WR# in minimum mode and LOCK in maximum mode).
 - A separate `biu_bus_interface_8086` T1/T2/T3/Tw/T4 primitive and
   focused test are retained as a standalone reference target
   (`make test-m6-bus`); the integrated `cpu8086_pin` path above remains
@@ -96,9 +99,10 @@ Educational, incremental SystemVerilog reconstruction of the programmer-visible
 - Undocumented 8086 SALC (D6) sets AL from CF without changing FLAGS.
 - Segment override prefixes and deterministic READY wait-state handling.
 
-See [docs/M5_PLAN.md](docs/M5_PLAN.md) and
-[docs/M4_INTEGRATION.md](docs/M4_INTEGRATION.md) for the supported subset and
-verification boundaries.
+See [docs/M5_PLAN.md](docs/M5_PLAN.md),
+[docs/M4_INTEGRATION.md](docs/M4_INTEGRATION.md),
+and [docs/M6_CONFORMANCE_MATRIX.md](docs/M6_CONFORMANCE_MATRIX.md) for the
+implemented subset, bus conformance matrix and verification boundaries.
 
 ## Verification
 
@@ -113,8 +117,9 @@ Python interpreter across multiple seeds.
 `tb_pin_bus_8086` checks multiplexed read/write timing and wait states, and
 `tb_inta_cycle_8086` checks the two INTA# cycles with READY wait states.
 `tb_cpu8086_pin` boots a program through the pins and services an INTR vector
-from `AD[7:0]`, checks aligned/unaligned word cycle counts, checks `LOCK#`
-during a locked read-modify-write, and checks HOLD/HLDA bus release and resume.
+from `AD[7:0]`, checks aligned/unaligned word cycle counts, checks the LOCK verification
+sideband during a locked read-modify-write, and checks HOLD/HLDA bus release,
+resume and deferral across an odd-address word transfer.
 The core and pin tests also verify that active-low `TEST#` suspends and releases
 WAIT, including interrupt return to the re-executed WAIT instruction.
 `make test-opcode-audit` runs `tests/opcode_audit.py`, which statically verifies
@@ -129,9 +134,11 @@ pushes and pull requests.
   complete interrupt/exception timing behavior.
 - Phase-accurate I/O and interrupt-controller handshakes and validation
   against physical programmable interrupt-controller devices.
-- Exact 8086 multiplexed-bus timing and complete arbitration behavior,
-  randomized differential validation against a complete independent 8086
-  emulator, synthesis and physical-design signoff. The current randomized
+- Exact phase/half-cycle 8086 multiplexed-bus timing, full package-mode pin
+  multiplexing, BIU/EU prefetch overlap and complete bus arbitration.
+- Exhaustive randomized differential validation against a complete independent
+  8086 emulator, FPGA synthesis/timing closure, ASIC PPA and physical-design
+  signoff. The current randomized
   check covers byte/word ALU, ModR/M memory, shifts, multiply/divide, short
   branches, flags and stack behavior.
 
