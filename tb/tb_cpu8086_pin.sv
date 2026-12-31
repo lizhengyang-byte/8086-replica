@@ -10,7 +10,8 @@ module tb_cpu8086_pin;
  logic latched_bhe_n=1'b1;
  logic [7:0] memory[0:1048575];
  logic inta_delayed=1'b1;
- integer index,inta_pulses=0; inta_first_bhe_ok=1'b0; inta_second_bhe_ok=1'b0;
+ integer index,inta_pulses=0;
+ logic inta_first_bhe_ok=1'b0,inta_second_bhe_ok=1'b0;
  logic lock_during_memory=1'b0;
  integer lock_cycles=0;
  integer ale_pulses=0;
@@ -222,8 +223,8 @@ module tb_cpu8086_pin;
   end
   if(vector_status_cycles==0 || bad_segment_status!=0 ||
       !inta_first_bhe_ok || !inta_second_bhe_ok)
-   $fatal(1,"interrupt vector segment status cycles=%0d bad=%0d",
-          vector_status_cycles,bad_segment_status);
+   $fatal(1,"interrupt vector/status BHE first=%b second=%b cycles=%0d bad=%0d",
+          inta_first_bhe_ok,inta_second_bhe_ok,vector_status_cycles,bad_segment_status);
 
   // A valid locked memory read-modify-write holds LOCK# low across its bus
   // cycles and updates both bytes of the word at 0100.
