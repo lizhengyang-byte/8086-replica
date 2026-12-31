@@ -75,7 +75,7 @@ module tb_cpu8086_m7_pin;
     repeat(3) @(negedge clk);
     reset_n=1;
     cycles=0;
-    while(hold_injected && !hlda && cycles<3000) begin
+    while((!hold_injected || !hlda) && cycles<3000) begin
       @(negedge clk);
       cycles=cycles+1;
     end
