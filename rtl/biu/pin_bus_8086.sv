@@ -68,7 +68,7 @@ module pin_bus_8086 (
    if(state!=T1) a18_s5=interrupt_enable;
    m_io_n=!saved_io;
    dt_r_n=saved_write;
-   den_n=!((state==T2)||(state==T3)||(state==TW)||(state==T4));
+   den_n=!((state==T2)||(state==T3)||(state==TW));
    if((state==T2)||(state==T3)||(state==TW)) begin
     rd_n=saved_write;
     wr_n=!saved_write;
