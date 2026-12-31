@@ -4,8 +4,6 @@
 // that sequencing and emits one BIU byte transaction per core byte phase.
 module biu_m7_legacy_data_bridge_8086 (
   input  logic clk, reset_n,
-  input  logic hold,
-
   input  logic mem_req, mem_we,
   input  logic [19:0] mem_addr,
   input  logic [1:0] mem_segment,
@@ -48,7 +46,7 @@ module biu_m7_legacy_data_bridge_8086 (
     data_word = 1'b0;
     data_wdata_low = 8'd0;
     data_wdata_high = 8'd0;
-    if (state == IDLE && !hold && (mem_req || io_req)) begin
+    if (state == IDLE && (mem_req || io_req)) begin
       data_valid = 1'b1;
       data_address = mem_req ? mem_addr : {4'b0000, io_addr};
       data_write = mem_req ? mem_we : io_we;
@@ -81,7 +79,7 @@ module biu_m7_legacy_data_bridge_8086 (
     end else begin
       if (state == IDLE) begin
         if (mem_req && io_req) protocol_error <= 1'b1;
-        if (!hold && (mem_req || io_req) && data_ready) begin
+        if ((mem_req || io_req) && data_ready) begin
           owner_is_io <= !mem_req;
           held_address <= mem_req ? mem_addr : {4'b0000, io_addr};
           held_write <= mem_req ? mem_we : io_we;
