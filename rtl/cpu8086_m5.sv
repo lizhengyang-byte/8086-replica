@@ -732,6 +732,7 @@ assign far_jump_commit=(state==ST_FAR_SEG_HI) && is_far_jmp && queue_pop;
     // completes. HLDA stays asserted until HOLD is removed.
     if (hold) begin
      if (!hold_pending && !bus_lock &&
+         !(mem_word_access && !mem_word_second) &&
          !(mem_req && !mem_ready) && !(io_req && !io_ready) && !inta_active)
       hold_pending<=1'b1;
     end else begin
