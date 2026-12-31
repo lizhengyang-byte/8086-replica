@@ -4,8 +4,11 @@ module tb_cpu8086_m7_pin;
   tri [15:0] ad;
   logic a16_s3,a17_s4,a18_s5,a19_s6;
   logic m_io_n,dt_r_n,den_n,rd_n,wr_n;
-  logic ready=1,intr=0,nmi=0,hold=0,test_n=0;
+  logic ready=1,intr=0,nmi=0,test_n=0;
+  logic hold_request=0,hold;
+  logic hold_injected=0;
   logic [7:0] ready_lfsr=8'hA5;
+  assign hold=hold_request;
   logic hlda,inta_n,lock_n,halted,illegal_opcode,protocol_error;
   logic [15:0] ax,bx,cx,dx,sp,bp,si,di,ip,cs,ds,ss,es,flags;
   logic [15:0] fetch_ip;
@@ -31,6 +34,15 @@ module tb_cpu8086_m7_pin;
   assign ad=(!rd_n && !den_n) ? memory_bus_data : 16'hzzzz;
 
   always @(posedge clk) begin
+    if(!reset_n) begin
+      hold_request<=1'b0;
+      hold_injected<=1'b0;
+    end else if(!hold_injected && ale && ad[15:0]==16'h0100) begin
+      // Request HOLD during the first byte of an EU word store. The BIU must
+      // finish the second byte before the core can assert HLDA.
+      hold_request<=1'b1;
+      hold_injected<=1'b1;
+    end
     if(ale)
       latched_address<={a19_s6,a18_s5,a17_s4,a16_s3,ad};
     if(!wr_n && !den_n && !ale) begin
@@ -58,6 +70,15 @@ module tb_cpu8086_m7_pin;
 
     repeat(3) @(negedge clk);
     reset_n=1;
+    cycles=0;
+    while(hold_injected && !hlda && cycles<3000) begin
+      @(negedge clk);
+      cycles=cycles+1;
+    end
+    if(!hold_injected || !hlda)
+      $fatal(1,"HOLD was not acknowledged after the active word operation");
+    @(negedge clk);
+    hold_request=1'b0;
     cycles=0;
     while(!halted && !illegal_opcode && cycles<3000) begin
       @(negedge clk);
