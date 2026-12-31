@@ -169,6 +169,51 @@ module tb_cpu8086_m5;
   if(cx!==16'h1234 || sp!==16'h0200 || ip!==16'h0009)
    $fatal(1,"WAIT interrupt resume failed: CX=%h SP=%h IP=%h",cx,sp,ip);
 
+  // A segment override consumed by WAIT must not leak into an interrupt
+  // handler that terminates the suspended wait.
+  intr=1'b0; nmi=1'b0; intr_vector=8'h20; hold=1'b0;
+  for (i=0;i<16'h1200;i=i+1) memory[i]=8'h00;
+  memory[16'h0080]=8'h00; memory[16'h0081]=8'h03;
+  memory[16'h0082]=8'h00; memory[16'h0083]=8'h00;
+  memory[16'h0300]=8'h89; memory[16'h0301]=8'h06;
+  memory[16'h0302]=8'h00; memory[16'h0303]=8'h01; // MOV [0100],AX
+  memory[16'h0304]=8'hcf;                         // IRET
+  memory[0]=8'hbc; memory[1]=8'h00; memory[2]=8'h02; // MOV SP,0200h
+  memory[3]=8'hb8; memory[4]=8'h10; memory[5]=8'h00; // MOV AX,0010h
+  memory[6]=8'h8e; memory[7]=8'hc0;                   // MOV ES,AX
+  memory[8]=8'hb8; memory[9]=8'h34; memory[10]=8'h12; // MOV AX,1234h
+  memory[11]=8'hfb;                                   // STI
+  memory[12]=8'h26;                                   // ES override
+  memory[13]=8'h9b;                                   // WAIT
+  memory[14]=8'hf4;                                   // HLT after release
+  test_n=1'b1;
+  reset_core();
+  cycles=0;
+  while(dut.state!==6'd45 && cycles<2000) begin
+   @(negedge clk);
+   cycles=cycles+1;
+  end
+  if(dut.state!==6'd45) $fatal(1,"prefixed WAIT did not suspend");
+  intr=1'b1;
+  cycles=0;
+  while(dut.state!==6'd35 && cycles<2000) begin
+   @(negedge clk);
+   cycles=cycles+1;
+  end
+  intr=1'b0;
+  cycles=0;
+  while(dut.state!==6'd45 && cycles<2000) begin
+   @(negedge clk);
+   cycles=cycles+1;
+  end
+  if(dut.state!==6'd45) $fatal(1,"prefixed WAIT did not resume suspended state");
+  test_n=1'b0;
+  wait_halt();
+  if(memory[16'h0100]!==8'h34 || memory[16'h0101]!==8'h12)
+   $fatal(1,"WAIT interrupt handler lost DS memory operand");
+  if(memory[16'h1100]!==8'h00 || memory[16'h1101]!==8'h00)
+   $fatal(1,"segment override leaked from WAIT into interrupt handler");
+
   // MOV AX,0001h; MOV [0100h],AX; MOV BX,0002h;
   // ADD [0100h],BX; MOV CX,[0100h]; HLT.
   for (i=0;i<32;i=i+1) memory[i]=8'h00;

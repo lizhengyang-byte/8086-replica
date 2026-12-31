@@ -1056,8 +1056,8 @@ assign far_jump_commit=(state==ST_FAR_SEG_HI) && is_far_jmp && queue_pop;
      state<=ST_OPCODE;
     end else if (opcode==8'h9b) begin
      // WAIT suspends while TEST# is high and completes when it goes low.
+     seg_override_valid<=1'b0;
      if (!test_n) begin
-      seg_override_valid<=1'b0;
       state<=ST_OPCODE;
      end else state<=ST_WAIT;
     end else if (opcode==8'h9c) begin
