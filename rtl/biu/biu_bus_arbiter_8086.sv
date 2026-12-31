@@ -3,7 +3,7 @@
 // Once a request is accepted, its bus transaction completes before ownership
 // can move to the other requester.
 module biu_bus_arbiter_8086 (
-  input logic clk, reset_n, hold,
+  input logic clk, reset_n, hold, lock,
 
   input logic data_valid,
   output logic data_ready,
@@ -42,7 +42,7 @@ module biu_bus_arbiter_8086 (
 
   always_comb begin
     grant_data = !transaction_inflight && !hold && data_valid;
-    grant_fetch = !transaction_inflight && !hold && !data_valid && fetch_valid;
+    grant_fetch = !transaction_inflight && !hold && !lock && !data_valid && fetch_valid;
 
     bus_valid = grant_data || grant_fetch;
     bus_address = grant_data ? data_address : fetch_address;
