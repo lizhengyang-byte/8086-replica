@@ -8,18 +8,18 @@ RTL := rtl/eu/alu8.sv rtl/eu/alu16.sv rtl/eu/shift_rotate.sv rtl/eu/register_fil
        rtl/biu/inta_cycle_8086.sv rtl/biu/biu_bus_interface_8086.sv \
        rtl/decode/modrm_decoder.sv rtl/decode/effective_address_8086.sv \
        rtl/decode/instruction_decoder_8086.sv rtl/cpu8086_m4.sv rtl/cpu8086_m5.sv \
-       rtl/cpu8086_pin.sv
+       rtl/cpu8086_pin.sv rtl/cpu8086_m7_pin.sv
 
 .PHONY: all test test-alu8 test-alu test-address test-queue test-regfile test-flags \
         test-modrm test-ea test-decoder test-biu test-eu test-m4 test-m5 test-differential \
-        test-pin-bus test-inta test-pin test-m6-bus test-reset test-random test-opcode-audit test-prefetch-scheduler test-prefetch-queue-6 test-prefetch-path test-instruction-frontend test-biu-arbiter test-m7-subsystem test-m7-pin-adapter test-m7-physical test-m7-core-integration test-m7-data-bridge lint clean
+        test-pin-bus test-inta test-pin test-m6-bus test-reset test-random test-opcode-audit test-prefetch-scheduler test-prefetch-queue-6 test-prefetch-path test-instruction-frontend test-biu-arbiter test-m7-subsystem test-m7-pin-adapter test-m7-physical test-m7-core-integration test-m7-data-bridge test-m7-cpu-pin lint clean
 
 all: test
 
 $(BUILD):
 	mkdir -p $(BUILD)
 
-test: test-prefetch-scheduler test-prefetch-queue-6 test-prefetch-path test-instruction-frontend test-biu-arbiter test-m7-subsystem test-m7-pin-adapter test-m7-physical test-m7-core-integration test-m7-data-bridge test-alu8 test-alu test-address test-queue test-regfile test-flags test-modrm test-ea test-decoder test-biu test-eu test-m4 test-m5 test-pin-bus test-inta test-pin test-m6-bus test-reset test-differential test-random test-opcode-audit
+test: test-prefetch-scheduler test-prefetch-queue-6 test-prefetch-path test-instruction-frontend test-biu-arbiter test-m7-subsystem test-m7-pin-adapter test-m7-physical test-m7-core-integration test-m7-data-bridge test-m7-cpu-pin test-alu8 test-alu test-address test-queue test-regfile test-flags test-modrm test-ea test-decoder test-biu test-eu test-m4 test-m5 test-pin-bus test-inta test-pin test-m6-bus test-reset test-differential test-random test-opcode-audit
 
 test-alu8: | $(BUILD)
 	$(IVERILOG) -g2012 -Wall -s tb_alu8 -o $(BUILD)/tb_alu8 $(RTL) tb/tb_alu8.sv
@@ -41,6 +41,11 @@ test-m7-core-integration: | $(BUILD)
 	$(IVERILOG) -g2012 -Wall -s tb_cpu8086_m7_external_queue -o $(BUILD)/tb_m7_core $(RTL) tb/tb_cpu8086_m7_external_queue.sv
 	$(VVP) $(BUILD)/tb_m7_core
 
+
+
+test-m7-cpu-pin: | $(BUILD)
+	$(IVERILOG) -g2012 -Wall -s tb_cpu8086_m7_pin -o $(BUILD)/tb_m7_cpu_pin $(RTL) tb/tb_cpu8086_m7_pin.sv
+	$(VVP) $(BUILD)/tb_m7_cpu_pin
 
 test-m7-data-bridge: | $(BUILD)
 	$(IVERILOG) -g2012 -Wall -s tb_biu_m7_legacy_data_bridge_8086 -o $(BUILD)/tb_m7_data_bridge rtl/biu/biu_m7_legacy_data_bridge_8086.sv tb/tb_biu_m7_legacy_data_bridge_8086.sv
@@ -157,6 +162,7 @@ lint:
 	$(VERILATOR) --lint-only --Wall -Wno-UNUSEDSIGNAL -Wno-PINCONNECTEMPTY --top-module cpu8086_m5 $(RTL)
 	$(VERILATOR) --lint-only --Wall -Wno-UNUSEDSIGNAL -Wno-PINCONNECTEMPTY --top-module cpu8086_m4 $(RTL)
 	$(VERILATOR) --lint-only --Wall -Wno-UNUSEDSIGNAL -Wno-PINCONNECTEMPTY --top-module cpu8086_pin $(RTL)
+	$(VERILATOR) --lint-only --Wall -Wno-UNUSEDSIGNAL -Wno-PINCONNECTEMPTY --top-module cpu8086_m7_pin $(RTL)
 	$(VERILATOR) --lint-only --Wall -Wno-UNUSEDSIGNAL -Wno-PINCONNECTEMPTY --top-module biu_bus_interface_8086 $(RTL)
 
 clean:
