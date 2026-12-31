@@ -4,7 +4,7 @@ VERILATOR ?= verilator
 BUILD := build
 RTL := rtl/eu/alu8.sv rtl/eu/alu16.sv rtl/eu/shift_rotate.sv rtl/eu/register_file_8086.sv rtl/eu/flags_register.sv \
        rtl/eu/eu_execution_unit.sv rtl/biu/segmented_address.sv \
-       rtl/biu/prefetch_queue.sv rtl/biu/biu_bus_controller.sv rtl/biu/pin_bus_8086.sv \
+       rtl/biu/prefetch_queue.sv rtl/biu/biu_prefetch_scheduler_8086.sv rtl/biu/biu_bus_controller.sv rtl/biu/pin_bus_8086.sv \
        rtl/biu/inta_cycle_8086.sv rtl/biu/biu_bus_interface_8086.sv \
        rtl/decode/modrm_decoder.sv rtl/decode/effective_address_8086.sv \
        rtl/decode/instruction_decoder_8086.sv rtl/cpu8086_m4.sv rtl/cpu8086_m5.sv \
@@ -12,14 +12,14 @@ RTL := rtl/eu/alu8.sv rtl/eu/alu16.sv rtl/eu/shift_rotate.sv rtl/eu/register_fil
 
 .PHONY: all test test-alu8 test-alu test-address test-queue test-regfile test-flags \
         test-modrm test-ea test-decoder test-biu test-eu test-m4 test-m5 test-differential \
-        test-pin-bus test-inta test-pin test-m6-bus test-reset test-random test-opcode-audit lint clean
+        test-pin-bus test-inta test-pin test-m6-bus test-reset test-random test-opcode-audit test-prefetch-scheduler lint clean
 
 all: test
 
 $(BUILD):
 	mkdir -p $(BUILD)
 
-test: test-alu8 test-alu test-address test-queue test-regfile test-flags test-modrm test-ea test-decoder test-biu test-eu test-m4 test-m5 test-pin-bus test-inta test-pin test-m6-bus test-reset test-differential test-random test-opcode-audit
+test: test-prefetch-scheduler test-alu8 test-alu test-address test-queue test-regfile test-flags test-modrm test-ea test-decoder test-biu test-eu test-m4 test-m5 test-pin-bus test-inta test-pin test-m6-bus test-reset test-differential test-random test-opcode-audit
 
 test-alu8: | $(BUILD)
 	$(IVERILOG) -g2012 -Wall -s tb_alu8 -o $(BUILD)/tb_alu8 $(RTL) tb/tb_alu8.sv
@@ -32,6 +32,10 @@ test-alu: | $(BUILD)
 test-address: | $(BUILD)
 	$(IVERILOG) -g2012 -Wall -s tb_segmented_address -o $(BUILD)/tb_address $(RTL) tb/tb_segmented_address.sv
 	$(VVP) $(BUILD)/tb_address
+
+test-prefetch-scheduler: | $(BUILD)
+	$(IVERILOG) -g2012 -Wall -s tb_biu_prefetch_scheduler_8086 -o $(BUILD)/tb_prefetch_scheduler rtl/biu/biu_prefetch_scheduler_8086.sv tb/tb_biu_prefetch_scheduler_8086.sv
+	$(VVP) $(BUILD)/tb_prefetch_scheduler
 
 test-queue: | $(BUILD)
 	$(IVERILOG) -g2012 -Wall -s tb_prefetch_queue -o $(BUILD)/tb_queue $(RTL) tb/tb_prefetch_queue.sv
@@ -105,6 +109,7 @@ test-opcode-audit:
 
 # Only intentional unused intermediate bits and explicitly open output pins are suppressed.
 lint:
+	$(VERILATOR) --lint-only --Wall -Wno-UNUSEDSIGNAL -Wno-PINCONNECTEMPTY --top-module biu_prefetch_scheduler_8086 rtl/biu/biu_prefetch_scheduler_8086.sv
 	$(VERILATOR) --lint-only --Wall -Wno-UNUSEDSIGNAL -Wno-PINCONNECTEMPTY --top-module cpu8086_m5 $(RTL)
 	$(VERILATOR) --lint-only --Wall -Wno-UNUSEDSIGNAL -Wno-PINCONNECTEMPTY --top-module cpu8086_m4 $(RTL)
 	$(VERILATOR) --lint-only --Wall -Wno-UNUSEDSIGNAL -Wno-PINCONNECTEMPTY --top-module cpu8086_pin $(RTL)
