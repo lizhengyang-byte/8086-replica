@@ -41,7 +41,9 @@ module biu_bus_arbiter_8086 (
   logic grant_data, grant_fetch;
 
   always_comb begin
-    grant_data = !transaction_inflight && !hold && data_valid;
+    // HOLD prevents speculative fetches, but an in-progress EU memory/I/O
+    // operation must finish before the core can assert HLDA.
+    grant_data = !transaction_inflight && data_valid;
     grant_fetch = !transaction_inflight && !hold && !lock && !data_valid && fetch_valid;
 
     bus_valid = grant_data || grant_fetch;
