@@ -314,3 +314,31 @@ arbitration, branch/interrupt flushes, EU stalls, and external pin traces all
 pass directed and constrained-random verification on the same commit. It is
 not accepted merely because the new modules compile or the FIFO unit test
 passes.
+
+
+## 12. Legacy data-request bridge (incremental integration)
+
+`rtl/biu/biu_m7_legacy_data_bridge_8086.sv` now adapts the M5 core's
+level-style `mem_req/mem_ready` and `io_req/io_ready` byte phases to the
+M7 BIU's accepted-request/completion interface. It captures the request owner
+and metadata on the BIU acceptance handshake, suppresses re-acceptance while
+the response is outstanding, and returns exactly one completion pulse to the
+originating memory or I/O client. HOLD blocks a new acceptance but does not
+discard a request that remains asserted by the core.
+
+This first bridge intentionally issues one BIU byte transaction for each M5
+byte phase. The M5 state machine already decomposes word operands into low and
+high byte phases, so this preserves its existing architectural sequencing and
+naturally covers odd-address accesses without pretending that the legacy
+interface already carries a complete 16-bit payload. Aligned-word coalescing
+is a later optimization and must not be added until byte-lane and completion
+semantics are verified end to end.
+
+A focused testbench covers memory write mapping, I/O read mapping, delayed
+completion, duplicate suppression and HOLD deferral. The bridge is included in
+the aggregate regression and Verilator lint. This does not yet constitute a
+complete `cpu8086_m7` top: INTA is a separate two-cycle protocol and is not
+silently translated into an ordinary I/O request. The next integration step
+must add explicit INTA ownership/response handling, then connect the core,
+external instruction FIFO, data bridge and physical BIU under one top-level
+regression.
