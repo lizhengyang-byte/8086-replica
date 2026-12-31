@@ -10,6 +10,9 @@
   Current coverage also includes segment-relative word wrap and back-to-back
   T4-to-T1 queued transfers; exact setup/hold timing and complete arbitration
   remain open.
+  The earlier standalone `biu_bus_interface_8086` primitive and its focused
+  regression are retained as a supplemental reference target; the integrated
+  `cpu8086_pin`/`pin_bus_8086` path is authoritative.
 - [ ] M7: PDK signoff and shuttle/tapeout feasibility.
 
 M4 is an integrated executable subset, not full 8086 compatibility. M5 remains a bounded compatibility subset and must not be described as a complete 8086 implementation.
