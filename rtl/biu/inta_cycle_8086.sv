@@ -4,17 +4,18 @@
 // completed cycle releases it so the vector on AD[7:0] can be latched.
 module inta_cycle_8086 (
  input logic clk,reset_n,start,ready,bridge_busy,
- output logic core_ready,active,ale,den_n,inta_n
+ output logic core_ready,active,ale,den_n,inta_n,first_cycle
 );
  typedef enum logic [2:0] {IDLE,T1,T2,T3,TW,T4} state_t;
  state_t state;
  logic cycle;
 
  assign active=(state!=IDLE);
+ assign first_cycle=(state!=IDLE)&&!cycle;
  assign core_ready=((state==T3)||(state==TW)) && ready;
  assign ale=(state==T1);
- assign den_n=!((state==T2)||(state==T3)||(state==TW)||(state==T4));
- assign inta_n=!((state==T2)||(state==T3)||(state==TW)||(state==T4));
+ assign den_n=!((state==T2)||(state==T3)||(state==TW));
+ assign inta_n=!((state==T2)||(state==T3)||(state==TW));
 
  always_ff @(posedge clk or negedge reset_n) begin
   if(!reset_n) begin
