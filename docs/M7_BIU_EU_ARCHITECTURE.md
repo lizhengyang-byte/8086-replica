@@ -254,10 +254,11 @@ Current contract:
   simultaneous pop, handles ring-pointer wrap, rejects an enqueue that would
   overflow, and flushes occupancy and pointers together.
 
-Directed tests are `tb/tb_biu_prefetch_scheduler_8086.sv` and
-`tb/tb_prefetch_queue_6.sv`. They are included in
-`make test-prefetch-scheduler`, `make test-prefetch-queue-6`, the aggregate
-`make test`, and `make lint`.
+Directed tests are `tb/tb_biu_prefetch_scheduler_8086.sv`,
+`tb/tb_prefetch_queue_6.sv`, and the integrated
+`tb/tb_biu_prefetch_path_8086.sv`. They are included in
+`make test-prefetch-scheduler`, `make test-prefetch-queue-6`,
+`make test-prefetch-path`, the aggregate `make test`, and `make lint`.
 
 This is a verified architectural building block, not yet a complete M7
 integration. The next refactor must introduce the EU/BIU request boundary,
