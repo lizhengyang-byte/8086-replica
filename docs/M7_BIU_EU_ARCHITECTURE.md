@@ -342,3 +342,20 @@ silently translated into an ordinary I/O request. The next integration step
 must add explicit INTA ownership/response handling, then connect the core,
 external instruction FIFO, data bridge and physical BIU under one top-level
 regression.
+
+
+### External-BIU redirect target regression
+
+A follow-up review found that the external queue mode freezes the legacy
+internal `fetch_ip`. Using that pointer as the default redirect address is
+therefore incorrect for control-flow events whose target is already held in
+the EU architectural state. The redirect metadata now defaults to the EU
+`ip`, retains the current `cs` for same-segment transfers, and explicitly
+uses the popped segment for POP CS. Far RET now redirects to the saved
+`far_offset` and the just-read stack segment; it must not use the segment
+word as the instruction offset.
+
+The external queue integration test now exercises POP CS and RETF in addition
+to a short relative branch. These tests check both the architectural registers
+and the byte-stream pointer after the queue flush. This specifically guards
+against the stale internal-prefetch-pointer bug.
