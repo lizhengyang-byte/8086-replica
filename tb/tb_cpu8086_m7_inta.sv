@@ -54,11 +54,12 @@ module tb_cpu8086_m7_inta;
 
   initial begin
     for(i=0;i<65536;i=i+1) memory[i]=8'h00;
-    // STI; NOP; HLT. Assert INTR at the instruction boundary after NOP so
+    // STI; NOP; NOP; HLT. Assert INTR after the STI shadow has expired so
     // the acknowledge sequence must resume at the HLT after IRET.
     memory[16'h0000]=8'hfb;
     memory[16'h0001]=8'h90;
-    memory[16'h0002]=8'hf4;
+    memory[16'h0002]=8'h90;
+    memory[16'h0003]=8'hf4;
     // INT 20h vector table -> 0000:0100.
     memory[16'h0080]=8'h00;
     memory[16'h0081]=8'h01;
@@ -70,11 +71,11 @@ module tb_cpu8086_m7_inta;
     repeat(3) @(negedge clk);
     reset_n=1;
     cycles=0;
-    while(ip!==16'h0002 && !illegal_opcode && cycles<300) begin
+    while(ip!==16'h0003 && !illegal_opcode && cycles<400) begin
       @(negedge clk);
       cycles=cycles+1;
     end
-    if(ip!==16'h0002)
+    if(ip!==16'h0003)
       $fatal(1,"M7 INTA test did not reach the intended interrupt boundary IP=%h",ip);
     intr=1'b1;
     @(posedge clk); #1;
@@ -90,7 +91,7 @@ module tb_cpu8086_m7_inta;
       $fatal(1,"M7 INTA integration timed out IP=%h CS=%h pulses=%0d intr=%b flags=%h",ip,cs,inta_pulses,intr,flags);
     if(inta_pulses!==2)
       $fatal(1,"expected exactly two physical INTA# pulses, got %0d",inta_pulses);
-    if(ip!==16'h0003 || cs!==16'h0000)
+    if(ip!==16'h0004 || cs!==16'h0000)
       $fatal(1,"IRET did not resume at HLT: IP=%h CS=%h",ip,cs);
     if(protocol_error)
       $fatal(1,"M7 INTA integration protocol error");
