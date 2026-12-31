@@ -45,21 +45,21 @@ module cpu8086_m7_pin #(
   logic [7:0] bridge_mem_rdata,bridge_io_rdata;
   logic biu_error;
   logic physical_enable,biu_hold;
-  logic inta_active,inta_ale,inta_den_n,inta_signal_n,inta_first;
+  logic inta_active,core_inta_active,inta_ale,inta_den_n,inta_signal_n,inta_first;
   logic inta_core_ready;
   logic bus_ale,bus_bhe_n,bus_a16_s3,bus_a17_s4,bus_a18_s5,bus_a19_s6;
   logic bus_m_io_n,bus_dt_r_n,bus_den_n,bus_rd_n,bus_wr_n;
 
-  assign physical_enable = core_inta_n;
-  assign inta_active = !core_inta_n;
+  assign core_inta_active = !core_inta_n;
+  assign physical_enable = !(core_inta_active || inta_active);
   // HOLD is deferred across LOCK and the complete two-cycle INTA sequence.
-  assign biu_hold = hold && !core_bus_lock && !inta_active;
+  assign biu_hold = hold && !core_bus_lock && !core_inta_active && !inta_active;
   assign intr_vector = inta_active ? ad[7:0] : 8'h00;
   assign mem_ready = bridge_mem_ready;
   assign io_ready = inta_active ? inta_core_ready : bridge_io_ready;
   assign mem_rdata = bridge_mem_rdata;
   assign io_rdata = bridge_io_rdata;
-  assign hlda = core_hlda && !bridge_busy && !bus_busy && !inta_active;
+  assign hlda = core_hlda && !bridge_busy && !bus_busy && !core_inta_active && !inta_active;
   assign lock_n = !core_bus_lock;
   assign inta_n = inta_active ? inta_signal_n : 1'b1;
   assign protocol_error = biu_error || bridge_error;
@@ -127,9 +127,9 @@ module cpu8086_m7_pin #(
   );
 
   inta_cycle_8086 u_inta (
-    .clk(clk), .reset_n(reset_n), .start(inta_active),
+    .clk(clk), .reset_n(reset_n), .start(core_inta_active),
     .ready(ready), .bridge_busy(bridge_busy || bus_busy),
-    .core_ready(inta_core_ready), .active(), .ale(inta_ale),
+    .core_ready(inta_core_ready), .active(inta_active), .ale(inta_ale),
     .den_n(inta_den_n), .inta_n(inta_signal_n), .first_cycle(inta_first)
   );
 
