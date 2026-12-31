@@ -49,12 +49,12 @@ module prefetch_queue_6 (
     end else begin
       if (push_accepted) begin
         case (wr_ptr)
-          3'd0: begin q0<=push_data_low; if(push_count==2) q1<=push_data_high; end
-          3'd1: begin q1<=push_data_low; if(push_count==2) q2<=push_data_high; end
-          3'd2: begin q2<=push_data_low; if(push_count==2) q3<=push_data_high; end
-          3'd3: begin q3<=push_data_low; if(push_count==2) q4<=push_data_high; end
-          3'd4: begin q4<=push_data_low; if(push_count==2) q5<=push_data_high; end
-          3'd5: begin q5<=push_data_low; if(push_count==2) q0<=push_data_high; end
+          3'd0: begin q0<=push_data_low; if(push_count==2'd2) q1<=push_data_high; end
+          3'd1: begin q1<=push_data_low; if(push_count==2'd2) q2<=push_data_high; end
+          3'd2: begin q2<=push_data_low; if(push_count==2'd2) q3<=push_data_high; end
+          3'd3: begin q3<=push_data_low; if(push_count==2'd2) q4<=push_data_high; end
+          3'd4: begin q4<=push_data_low; if(push_count==2'd2) q5<=push_data_high; end
+          3'd5: begin q5<=push_data_low; if(push_count==2'd2) q0<=push_data_high; end
           default: ;
         endcase
         wr_ptr<= (push_count==2'd2) ? wr_ptr_plus2 : wr_ptr_plus1;
