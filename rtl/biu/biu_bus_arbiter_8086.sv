@@ -9,6 +9,8 @@ module biu_bus_arbiter_8086 (
   output logic data_ready,
   input logic [19:0] data_address,
   input logic data_write,
+  input logic data_is_io,
+  input logic [1:0] data_segment_status,
   input logic data_word,
   input logic [7:0] data_wdata_low, data_wdata_high,
 
@@ -21,6 +23,8 @@ module biu_bus_arbiter_8086 (
   input logic bus_ready,
   output logic [19:0] bus_address,
   output logic bus_write,
+  output logic bus_is_io,
+  output logic [1:0] bus_segment_status,
   output logic bus_word,
   output logic [7:0] bus_wdata_low, bus_wdata_high,
 
@@ -43,6 +47,8 @@ module biu_bus_arbiter_8086 (
     bus_valid = grant_data || grant_fetch;
     bus_address = grant_data ? data_address : fetch_address;
     bus_write = grant_data ? data_write : 1'b0;
+    bus_is_io = grant_data && data_is_io;
+    bus_segment_status = grant_data ? data_segment_status : 2'b10;
     bus_word = grant_data ? data_word : fetch_word;
     bus_wdata_low = grant_data ? data_wdata_low : 8'h00;
     bus_wdata_high = grant_data ? data_wdata_high : 8'h00;
