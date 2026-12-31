@@ -44,9 +44,11 @@ module tb_biu_prefetch_path_8086;
     if (!fetch_valid || !fetch_word || fetch_address!==20'h20000)
       $fatal(1,"integrated BIU did not request aligned word");
     fetch_ready=1; tick(); fetch_ready=0;
-    response_low=8'hb8; response_high=8'h7f; response_valid=1;
+    response_low=8'hb8; response_high=8'h7f; response_valid=1; #1;
+    if (!queue_push || !push_accepted || queue_push_count!==2)
+      $fatal(1,"scheduler response was not accepted atomically by FIFO");
     tick(); response_valid=0;
-    if (queue_count!==2 || pop_data!==8'hb8 || !push_accepted)
+    if (queue_count!==2 || pop_data!==8'hb8)
       $fatal(1,"word response did not atomically fill FIFO");
     pop=1; tick(); pop=0;
     if (queue_count!==1 || pop_data!==8'h7f)
