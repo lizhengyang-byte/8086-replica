@@ -37,8 +37,9 @@ remains two byte cycles on adjacent addresses.
 
 During T1 the four multiplexed upper pins drive `A16`-`A19`. During T2-T4 of a
 memory cycle, `A16/S3` and `A17/S4` identify the segment source:
-ES=`00`, SS=`01`, CS=`10`, DS=`11`. `A18/S5` and `A19/S6` remain low, matching
-the original 8086. I/O cycles drive no segment status.
+ES=`00`, SS=`01`, CS=`10`, DS=`11`. `A18/S5` reflects FLAGS.IF, and `A19/S6`
+remains low, matching the original 8086. I/O cycles do not use a segment
+status but S5 still reflects IF.
 
 The core tags each memory transaction with its segment source. Prefetch uses
 CS, default ModR/M data accesses use DS, BP/SP-based stack forms use SS, and

@@ -39,7 +39,7 @@ module tb_cpu8086_pin;
   if(ale && ad===16'h0101) bus0101_cycles<=bus0101_cycles+1;
   if(ale && ad===16'h0102) bus0102_cycles<=bus0102_cycles+1;
   if((m_io_n===1'b1) && (!rd_n || !wr_n)) begin
-   if(a18_s5 || a19_s6) bad_segment_status<=bad_segment_status+1;
+   if(a18_s5!==flags[9] || a19_s6) bad_segment_status<=bad_segment_status+1;
    if(latched_address<20'h00040) begin
     if({a17_s4,a16_s3}==2'b10) cs_prefetch_status_cycles<=cs_prefetch_status_cycles+1;
     else bad_segment_status<=bad_segment_status+1;

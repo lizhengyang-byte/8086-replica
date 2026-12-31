@@ -1245,8 +1245,10 @@ assign far_jump_commit=(state==ST_FAR_SEG_HI) && is_far_jmp && queue_pop;
       end
      end else if (opcode>=8'hd8 && opcode<=8'hdf) begin
       // ESC is a coprocessor escape. This core has no coprocessor, so it
-      // consumes ModR/M plus any displacement and leaves CPU state unchanged.
+      // consumes ModR/M and performs a word read for a memory operand so an
+      // external coprocessor can monitor the bus, without changing CPU state.
       is_esc<=1'b1;
+      is_byte_op<=1'b0;
       state<=ST_MODRM;
      end else if ((opcode>=8'ha4 && opcode<=8'ha7) || (opcode>=8'haa && opcode<=8'haf)) begin
       is_string_op<=1'b1;
@@ -1393,12 +1395,12 @@ assign far_jump_commit=(state==ST_FAR_SEG_HI) && is_far_jmp && queue_pop;
     end
     ST_MODRM_DECODE: begin
      if (is_esc) begin
-      if (mod==2'b01 || mod==2'b10 || direct_address) state<=ST_DISP_LO;
-      else begin
+      if (mod==2'b11) begin
        is_esc<=1'b0;
        seg_override_valid<=1'b0;
        state<=ST_OPCODE;
-      end
+      end else if (mod==2'b01 || mod==2'b10 || direct_address) state<=ST_DISP_LO;
+      else state<=ST_MEM_PREP;
      end else begin
       if (is_imm_alu) begin
       case (reg_field)
@@ -1470,7 +1472,9 @@ assign far_jump_commit=(state==ST_FAR_SEG_HI) && is_far_jmp && queue_pop;
         is_push_rm<=1'b1;
         is_byte_op<=1'b0;
         if (mod==2'b11) begin
-         writeback_word<=gpr[rm_field];
+         // The original 8086 decrements SP before capturing it, so both
+         // PUSH SP encodings (54h and FF /6 with r/m=SP) store SP-2.
+         writeback_word<=(rm_field==3'd4) ? (gpr[4]-16'd2) : gpr[rm_field];
          gpr[4]<=gpr[4]-16'd2;
          data_offset<=gpr[4]-16'd2;
          data_address<={ss,4'b0000}+{4'b0000,(gpr[4]-16'd2)};
@@ -1689,11 +1693,8 @@ assign far_jump_commit=(state==ST_FAR_SEG_HI) && is_far_jmp && queue_pop;
     ST_DISP_LO: if (queue_pop) begin
      disp_lo<=queue_data;
      if (is_esc) begin
-      if (mod==2'b01) begin
-       is_esc<=1'b0;
-       seg_override_valid<=1'b0;
-       state<=ST_OPCODE;
-      end else state<=ST_DISP_HI;
+      if (mod==2'b01) state<=ST_MEM_PREP;
+      else state<=ST_DISP_HI;
      end else if (mod==2'b01) begin
       displacement<={{8{queue_data[7]}},queue_data};
       if (is_imm_alu) state<=ST_ALU_IMM_LO;
@@ -1710,9 +1711,7 @@ assign far_jump_commit=(state==ST_FAR_SEG_HI) && is_far_jmp && queue_pop;
     ST_DISP_HI: if (queue_pop) begin
      displacement<={queue_data,disp_lo};
      if (is_esc) begin
-      is_esc<=1'b0;
-      seg_override_valid<=1'b0;
-      state<=ST_OPCODE;
+      state<=ST_MEM_PREP;
      end else if (is_imm_alu) state<=ST_ALU_IMM_LO;
      else if (is_lea) state<=ST_LEA;
      else if (is_mov_imm) state<=ST_MOV_IMM_LO;
@@ -2160,7 +2159,11 @@ assign far_jump_commit=(state==ST_FAR_SEG_HI) && is_far_jmp && queue_pop;
      end
     end
     ST_MEM_RHI: if (mem_ready) begin
-     if (is_near_ret) begin
+     if (is_esc) begin
+      is_esc<=1'b0;
+      seg_override_valid<=1'b0;
+      state<=ST_OPCODE;
+     end else if (is_near_ret) begin
       ip<={mem_rdata,mem_low};
       fetch_ip<={mem_rdata,mem_low};
       gpr[4]<=gpr[4]+16'd2+(is_ret_imm ? ret_imm : 16'd0);

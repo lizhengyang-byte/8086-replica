@@ -14,7 +14,8 @@
    sign-extended imm8). Supported selectors: ADD, OR, ADC, SBB, AND, SUB,
    XOR and CMP.
 7. General-register PUSH/POP (50-5F), using SS:SP and little-endian word
-   transfers. Original 8086 PUSH SP stores the decremented SP; POP SP replaces
+   transfers. Original 8086 PUSH SP stores the decremented SP for both
+   encodings; POP SP replaces
    SP with the popped word and does not apply a further increment.
 8. Segment-register stack operations: PUSH ES/CS/SS/DS (06/0E/16/1E) and
    POP ES/CS/SS/DS (07/0F/17/1F), using SS:SP. Opcode 0F is POP CS on this
@@ -131,8 +132,8 @@ programmer-visible instruction slices, each covered by machine-code tests in
   vector-table read. The external controller supplies the vector during the
   second INTA cycle; NMI and software interrupts bypass INTA.
 - LOCK prefix tracking with a `bus_lock` indication held through the following
-  instruction, plus ESC ModR/M/displacement decoding with no CPU-state change
-  in this coprocessor-less core.
+  instruction, plus ESC ModR/M/displacement decoding and the first-word memory
+  read for memory operands while preserving CPU architectural state.
 - Undocumented 8086 SALC (D6), which sets AL from CF without changing FLAGS.
 - String instructions MOVS/CMPS/STOS/LODS/SCAS for byte and word operands,
   honoring DF, the REP/REPE/REPNE prefixes, and interrupt sampling between

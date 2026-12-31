@@ -190,6 +190,7 @@ logic inta_cycle_inta_n,inta_cycle_ready;
   .request(bridge_req),.write_not_read(bridge_we),
   .io_not_memory(bridge_io),.word_transfer(bridge_word),
   .address(bridge_address),.segment_status(bridge_segment_status),
+  .interrupt_enable(flags[9]),
   .write_data(bridge_wdata),
   .write_data_hi(bridge_wdata_hi),
   .read_data(bridge_rdata),.read_data_hi(bridge_rdata_hi),

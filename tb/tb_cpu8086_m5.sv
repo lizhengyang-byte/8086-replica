@@ -22,6 +22,7 @@ module tb_cpu8086_m5;
  logic [7:0] memory [0:65535];
  logic [7:0] io_ports [0:65535];
  integer i, cycles, snapshot_fd, intr_sent;
+ integer esc_memory_reads=0;
 
  always #5 clk=~clk;
  assign mem_ready = !stall_enable || (wait_counter==0);
@@ -38,6 +39,9 @@ module tb_cpu8086_m5;
  always @(posedge clk)
   if (mem_req && mem_we && mem_ready)
    memory[mem_addr[15:0]]<=mem_wdata;
+ always @(posedge clk)
+  if (reset_n && mem_req && !mem_we && mem_addr==20'h00100)
+   esc_memory_reads<=esc_memory_reads+1;
  always @(posedge clk)
   if (io_req && io_we && io_ready)
    io_ports[io_addr]<=io_wdata;
@@ -1292,6 +1296,17 @@ module tb_cpu8086_m5;
   if (sp!==16'h0200 || cx!==16'h5678 || dx!==16'h1234)
    $fatal(1,"PUSH r/m16 failed CX=%h DX=%h SP=%h",cx,dx,sp);
 
+  // The FF /6 register form of PUSH SP has the same original-8086
+  // pre-decrement quirk as the short 54h encoding.
+  for (i=0;i<32;i=i+1) memory[i]=8'h00;
+  memory[0]=8'hbc; memory[1]=8'h00; memory[2]=8'h02; // MOV SP,0200h
+  memory[3]=8'hff; memory[4]=8'hf4;                 // PUSH SP (FF /6)
+  memory[5]=8'h5b;                                   // POP BX
+  memory[6]=8'hf4;
+  reset_core(); wait_halt();
+  if(sp!==16'h0200 || bx!==16'h01fe)
+   $fatal(1,"FF /6 PUSH SP quirk failed BX=%h SP=%h",bx,sp);
+
   // POP r/m16 via 8F /0 for register and memory destinations.
   for (i=0;i<64;i=i+1) memory[i]=8'h00;
   memory[0]=8'hbc; memory[1]=8'h00; memory[2]=8'h02; // MOV SP,0200h
@@ -2018,8 +2033,10 @@ module tb_cpu8086_m5;
   memory[3]=8'hd9; memory[4]=8'h0e; memory[5]=8'h00; memory[6]=8'h01; // ESC [0100]
   memory[7]=8'h40;                                  // INC AX
   memory[8]=8'hf4;
+  esc_memory_reads=0;
   reset_core(); wait_halt();
   if (ax!==16'h0002) $fatal(1,"ESC memory form failed AX=%h",ax);
+  if (esc_memory_reads==0) $fatal(1,"ESC memory form performed no bus read");
 
   // SALC (D6) sets AL from CF without changing FLAGS.
   for (i=0;i<64;i=i+1) memory[i]=8'h00;

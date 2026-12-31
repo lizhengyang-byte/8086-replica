@@ -4,6 +4,7 @@ module tb_pin_bus_8086;
  logic word_transfer=1'b0;
  logic [19:0] address=20'h00000;
  logic [1:0] segment_status=2'b11;
+ logic interrupt_enable=1'b1;
  logic [7:0] write_data=8'h00,write_data_hi=8'h00,read_data,read_data_hi;
  logic ready,busy,ale,bhe_n,a16_s3,a17_s4,a18_s5,a19_s6;
  logic m_io_n,dt_r_n,den_n,rd_n,wr_n,bus_ready=1'b0;
@@ -37,8 +38,8 @@ module tb_pin_bus_8086;
    $fatal(1,"read T2 control");
   end
   if(!bhe_n) $fatal(1,"BHE#/S7 must be high after T1");
-  if(!a16_s3 || !a17_s4 || a18_s5 || a19_s6)
-   $fatal(1,"read T2 DS segment status");
+  if(!a16_s3 || !a17_s4 || !a18_s5 || a19_s6)
+   $fatal(1,"read T2 DS segment status/IF");
   bus_drive=1'b1; bus_value=16'ha55a; bus_ready=1'b1;
   @(posedge clk); #1;
   if(!ready || read_data!==8'ha5 || rd_n || den_n || busy===1'b0) begin
@@ -65,8 +66,8 @@ module tb_pin_bus_8086;
   if(ad!==16'h006d || wr_n || !rd_n || den_n || !dt_r_n)
    $fatal(1,"write T2 data");
   if(!bhe_n) $fatal(1,"write T2 BHE#/S7 must carry S7 high");
-  if(a16_s3 || a17_s4 || a18_s5 || a19_s6)
-   $fatal(1,"I/O cycle must not drive segment status");
+  if(a16_s3 || a17_s4 || !a18_s5 || a19_s6)
+   $fatal(1,"I/O cycle segment status/IF");
   @(posedge clk); #1;
   if(ready) $fatal(1,"write should wait in T3");
   @(posedge clk); #1;
@@ -122,7 +123,7 @@ module tb_pin_bus_8086;
   @(posedge clk); #1;
   if(!ale || bhe_n || ad!==16'h2468) $fatal(1,"word read T1");
   @(posedge clk); #1;
-  if(!a16_s3 || a17_s4 || a18_s5 || a19_s6 || !bhe_n)
+  if(!a16_s3 || a17_s4 || !a18_s5 || a19_s6 || !bhe_n)
    $fatal(1,"word read T2 SS segment status/S7");
   bus_drive=1'b1; bus_value=16'hbeef; bus_ready=1'b1;
   @(posedge clk); #1;

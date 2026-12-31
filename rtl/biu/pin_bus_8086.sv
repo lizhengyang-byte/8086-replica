@@ -8,6 +8,7 @@ module pin_bus_8086 (
  input logic word_transfer,
  input logic [19:0] address,
  input logic [1:0] segment_status,
+ input logic interrupt_enable,
  input logic [7:0] write_data,input logic [7:0] write_data_hi,
  output logic [7:0] read_data,read_data_hi,
  output logic ready,busy,
@@ -64,6 +65,7 @@ module pin_bus_8086 (
    end else if(!saved_io) begin
     a16_s3=saved_segment[0]; a17_s4=saved_segment[1];
    end
+   if(state!=T1) a18_s5=interrupt_enable;
    m_io_n=!saved_io;
    dt_r_n=saved_write;
    den_n=!((state==T2)||(state==T3)||(state==TW)||(state==T4));

@@ -70,8 +70,8 @@ Educational, incremental SystemVerilog reconstruction of the programmer-visible
   CLI/STI.
 - XLAT and BCD adjustment DAA/DAS/AAA/AAS/AAM/AAD; AAM with a zero divisor
   raises divide error through vector 0.
-- Original 8086 PUSH SP behavior (the decremented SP is stored) and POP SP
-  replacement behavior.
+- Original 8086 PUSH SP behavior for both `54h` and `FF /6` (the decremented
+  SP is stored) and POP SP replacement behavior.
 - Near relative CALL/RET (including RET imm16), all 16 conditional short
   branches, LOOP/LOOPZ/LOOPNZ, JCXZ, NOP and HLT.
 - Near relative JMP rel16 and indirect CALL/JMP r/m16 and m16:16 forms,
@@ -87,8 +87,8 @@ Educational, incremental SystemVerilog reconstruction of the programmer-visible
   Single-step trapping (TF) dispatches to vector 1 and defers one instruction
   after POPF or IRET sets TF. Maskable INTR uses two INTA# cycles to sample the
   vector. NMI is not blocked by the MOV SS/POP SS interrupt inhibit.
-- LOCK prefix tracking and ESC coprocessor-escape decoding (no CPU state change
-  in this coprocessor-less core).
+- LOCK prefix tracking and ESC coprocessor-escape decoding, including the bus
+  read for memory operands while leaving CPU architectural state unchanged.
 - Undocumented 8086 SALC (D6) sets AL from CF without changing FLAGS.
 - Segment override prefixes and deterministic READY wait-state handling.
 
