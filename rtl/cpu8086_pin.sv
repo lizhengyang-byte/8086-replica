@@ -213,6 +213,8 @@ logic inta_cycle_inta_n,inta_cycle_ready,inta_cycle_first;
 
  cpu8086_m5 #(.RESET_CS(RESET_CS)) u_core (
   .clk(clk),.reset_n(reset_n),
+  .biu_external_enable(1'b0),.biu_queue_data(8'h00),.biu_queue_empty(1'b1),
+  .biu_queue_pop(),.biu_flush(),.biu_redirect_ip(),.biu_redirect_cs(),
   .mem_req(mem_req),.mem_we(mem_we),.mem_addr(mem_addr),
   .mem_segment(mem_segment),
   .mem_wdata(mem_wdata),.mem_rdata(mem_rdata),.mem_ready(mem_ready),
