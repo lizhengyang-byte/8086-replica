@@ -102,6 +102,33 @@ module tb_cpu8086_m7_external_queue;
     if(flush_count!==1)
       $fatal(1,"POP CS must flush external queue exactly once, count=%0d",flush_count);
 
+    // RETF loads IP from the first stack word and CS from the second.
+    // The external queue must restart at the popped IP, not at the segment.
+    for(integer i=0;i<256;i=i+1) begin
+      code[i]=8'h90;
+      data_memory[i]=8'h00;
+    end
+    code[0]=8'hcb; // RETF
+    code[3]=8'hf4; // target IP=0003h
+    data_memory[0]=8'h03;
+    data_memory[1]=8'h00;
+    data_memory[2]=8'h10;
+    data_memory[3]=8'h00;
+    @(negedge clk); reset_n=1'b0;
+    repeat(3) @(negedge clk);
+    cycles=0;
+    reset_n=1'b1;
+    while(!halted && !illegal_opcode && cycles<400) begin
+      @(negedge clk);
+      cycles=cycles+1;
+    end
+    if(illegal_opcode || !halted)
+      $fatal(1,"external queue RETF test failed to halt IP=%h CS=%h pc=%0d",ip,cs,pc);
+    if(cs!==16'h0010 || ip!==16'h0004 || pc!==4)
+      $fatal(1,"RETF redirect mismatch: CS=%h IP=%h pc=%0d",cs,ip,pc);
+    if(flush_count!==1)
+      $fatal(1,"RETF must flush external queue exactly once, count=%0d",flush_count);
+
     $display("PASS tb_cpu8086_m7_external_queue");
     $finish;
   end
