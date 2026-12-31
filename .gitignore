@@ -1,4 +1,5 @@
 build/
+.conda-env/
 *.vcd
 *.fst
 *.vvp
@@ -7,3 +8,5 @@ build/
 *.tmp
 *.swp
 .DS_Store
+__pycache__/
+*.pyc

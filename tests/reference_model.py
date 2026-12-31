@@ -30,7 +30,7 @@ memory[0x0201] = 0x34
 # AX,CX,DX,BX,SP,BP,SI,DI; encoding follows the 8086 ModR/M register order.
 gpr = [0] * 8
 ip = 0
-flags = 0x0002
+flags = 0xf002
 halted = False
 
 def fetch8():
@@ -42,7 +42,7 @@ def fetch8():
 def set_add_flags(a, b, result):
     global flags
     value = result & MASK
-    flags = 0x0002
+    flags = 0xf002
     flags |= int(result > MASK)                    # CF
     flags |= ((~((value & 0xFF).bit_count()) & 1) << 2)    # PF: even parity low byte
     flags |= (int((a & 0xF) + (b & 0xF) > 0xF) << 4)

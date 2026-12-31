@@ -1,4 +1,4 @@
-// 8086 FLAGS storage. Reserved bit 1 reads as one; other reserved bits are zero.
+// 8086 FLAGS storage. Bits 15:12 and bit 1 read as one on the original 8086.
 // Writable bits: CF,PF,AF,ZF,SF,TF,IF,DF,OF.
 module flags_register (
     input  logic        clk,
@@ -12,8 +12,9 @@ module flags_register (
     logic [11:0] stored;
 
     // Stored bit positions match architectural FLAGS[11:0].
-    // FLAGS[1] is hardwired high; reserved bits 3,5 and 15:12 are zero.
-    assign flags = {4'b0000, stored[11:2], 1'b1, stored[0]};
+    // The original 8086 drives its unimplemented high nibble high; bit 1 is
+    // also hardwired high. Reserved bits 3 and 5 remain zero.
+    assign flags = {4'b1111, stored[11:2], 1'b1, stored[0]};
 
     always_ff @(posedge clk or negedge reset_n) begin
         if (!reset_n) begin

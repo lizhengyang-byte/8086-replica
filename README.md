@@ -3,10 +3,13 @@
 Educational, incremental SystemVerilog reconstruction of the programmer-visible
 8086 architecture, with a modern CMOS-oriented implementation path.
 
-> **Status:** The documented M4 and bounded M5 executable subsets pass the
-> repository regression and integrated lint checks. M5 is an accepted
-> incremental milestone, not complete or cycle-accurate 8086 compatibility;
-> it does not reproduce the original HMOS transistor layout.
+> **Status:** The documented M4 and expanded M5 executable subsets pass the
+> repository regression. M5 now covers the official 8086 opcode map plus
+> abstract I/O and interrupt behavior, but remains architectural rather than
+> cycle-accurate or pin-accurate; it does not reproduce the original HMOS
+> transistor layout.
+> An initial M6 wrapper adds a minimum-mode `ALE`/`BHE#`/`AD[15:0]` bus
+> interface; exact original timing and physical implementation remain open.
 
 ## Implemented RTL
 
@@ -28,19 +31,65 @@ Educational, incremental SystemVerilog reconstruction of the programmer-visible
 
 - Six-byte instruction prefetch FIFO.
 - Abstract READY-aware T1/T2/T3/Tw/T4 transaction controller.
-- Byte-wide memory transaction interface; word transfers use two little-endian
-  byte transactions. Data accesses take priority over instruction prefetch.
+- Minimum-mode HOLD/HLDA bus arbitration that releases memory and I/O after
+  the current byte transaction, floats multiplexed address/data and control
+  pins after HLDA, and resumes when HOLD is removed.
+- Active-low INTA# interrupt-acknowledge bus cycles for maskable INTR: two
+  full T1-T4 cycles precede the vector-table read and the controller-supplied
+  vector is latched from `AD[7:0]` on the second cycle.
+- Byte-wide core transaction interface with word metadata. The pin bridge
+  coalesces aligned words into one two-lane cycle and splits unaligned words
+  into two little-endian byte cycles. Data accesses take priority over
+  instruction prefetch.
+- Minimum-mode pin bridge with `ALE`, `BHE#`, multiplexed `AD[15:0]`,
+  `A16/S3`-`A19/S6`, `M/IO#`, `DT/R#`, `DEN#`, `RD#`, `WR#`, and READY wait
+  states.
+  Aligned word reads/writes use both byte lanes; superseded prefetch reads are
+  canceled before stale data reaches the core.
+- Active-low `LOCK#` output driven for a locked instruction following the
+  `LOCK` prefix, including locked memory read-modify-write bus cycles.
 
 ### M5 integrated instruction subset
 
 - Byte and word MOV/register/memory operations, including MOV r8,imm8.
+- MOV r/m8/16,imm8/16 and accumulator immediate ALU forms.
+- MOV AL/AX,[moffs16] and MOV [moffs16],AL/AX.
 - Byte/word ADD, SUB, CMP, AND, OR, XOR and immediate ALU groups.
+- ADC and SBB register/memory forms.
+- TEST r/m8/16 against register or immediate operands, XCHG r/m8/16 and
+  XCHG AX,r16, and LEA r16,m.
 - MOV Sreg,r/m16 and MOV r/m16,Sreg.
-- General-register and segment-register PUSH/POP.
+- General-register, segment-register and r/m16 PUSH/POP, plus INC/DEC r/m8/16.
+- Shift/rotate r/m8/16 by one or by CL: ROL/ROR/RCL/RCR/SHL/SHR/SAR.
+- MUL/IMUL/DIV/IDIV r/m8/16 with divide-error trapping, and LDS/LES far
+  pointer loads.
+- String instructions MOVS/CMPS/STOS/LODS/SCAS for byte and word operands,
+  including REP/REPE/REPNE, the direction flag, and interrupt sampling between
+  REP iterations with resume at the REP prefix after IRET.
+- PUSHF/POPF, LAHF/SAHF, CBW/CWD, TEST#-controlled WAIT, and flag-control CLC/STC/CMC/CLD/STD/
+  CLI/STI.
+- XLAT and BCD adjustment DAA/DAS/AAA/AAS/AAM/AAD; AAM with a zero divisor
+  raises divide error through vector 0.
 - Original 8086 PUSH SP behavior (the decremented SP is stored) and POP SP
   replacement behavior.
-- Near relative CALL/RET, all 16 conditional short branches, LOOP/LOOPZ/LOOPNZ,
-  JCXZ, NOP and HLT.
+- Near relative CALL/RET (including RET imm16), all 16 conditional short
+  branches, LOOP/LOOPZ/LOOPNZ, JCXZ, NOP and HLT.
+- Near relative JMP rel16 and indirect CALL/JMP r/m16 and m16:16 forms,
+  covering the FF group near and far control-transfer opcodes.
+- Far JMP/CALL/RET, including RET far imm16, with CS:IP pointer loads and
+  return-address stack handling.
+- I/O transfers IN/OUT for immediate and DX port addresses, byte and word
+  operands through the abstract port bus.
+- Software interrupts INT imm8, INT3, and INTO with vector-table dispatch,
+  FLAGS/CS/IP stack frames, and IRET state restoration.
+- Maskable external interrupts (INTR) with an external vector input and
+  edge-triggered NMI using vector 2; divide error dispatches to vector 0.
+  Single-step trapping (TF) dispatches to vector 1 and defers one instruction
+  after POPF or IRET sets TF. Maskable INTR uses two INTA# cycles to sample the
+  vector. NMI is not blocked by the MOV SS/POP SS interrupt inhibit.
+- LOCK prefix tracking and ESC coprocessor-escape decoding (no CPU state change
+  in this coprocessor-less core).
+- Undocumented 8086 SALC (D6) sets AL from CF without changing FLAGS.
 - Segment override prefixes and deterministic READY wait-state handling.
 
 See [docs/M5_PLAN.md](docs/M5_PLAN.md) and
@@ -52,20 +101,35 @@ verification boundaries.
 Run `make test` with Icarus Verilog and Python 3 installed. The suite includes
 unit tests, integrated M4/M5 machine-code tests, FLAGS and arithmetic boundary
 checks, stack and segment tests, and an independent Python reference-model
-comparison for a focused arithmetic/stack program.
+comparison for a focused arithmetic/stack program. A seeded randomized
+differential check (`tests/random_differential.py`) compares byte and word ALU
+operations, ModR/M memory addressing, memory transfers, taken/not-taken short
+branches, shifts, multiply/divide, flags, and the stack against an independent
+Python interpreter across multiple seeds.
+`tb_pin_bus_8086` checks multiplexed read/write timing and wait states, and
+`tb_inta_cycle_8086` checks the two INTA# cycles with READY wait states.
+`tb_cpu8086_pin` boots a program through the pins and services an INTR vector
+from `AD[7:0]`, checks aligned/unaligned word cycle counts, checks `LOCK#`
+during a locked read-modify-write, and checks HOLD/HLDA bus release and resume.
+The core and pin tests also verify that active-low `TEST#` suspends and releases
+WAIT, including interrupt return to the re-executed WAIT instruction.
+`make test-opcode-audit` runs `tests/opcode_audit.py`, which statically verifies
+all 235 defined 8086 opcodes are handled and the 21 reserved encodings are not.
 
 Run `make lint` with Verilator installed. GitHub Actions runs both targets on
 pushes and pull requests.
 
 ## Not implemented / not claimed
 
-- Full 8086 opcode coverage, exact instruction timings and complete
-  interrupt/exception behavior.
-- String instructions, shifts/rotates, multiply/divide, I/O and interrupt
-  controller integration.
-- Pin-accurate multiplexed bus behavior, exhaustive randomized differential
-  validation against a full independent 8086 emulator, synthesis and
-  physical-design signoff.
+- Exhaustive opcode-coverage validation, exact instruction timings, and
+  complete interrupt/exception timing behavior.
+- Phase-accurate I/O and interrupt-controller handshakes and validation
+  against physical programmable interrupt-controller devices.
+- Exact 8086 multiplexed-bus timing and complete arbitration behavior,
+  randomized differential validation against a complete independent 8086
+  emulator, synthesis and physical-design signoff. The current randomized
+  check covers byte/word ALU, ModR/M memory, shifts, multiply/divide, short
+  branches, flags and stack behavior.
 
 The original Intel 8086 used an HMOS/NMOS-family process. A SKY130
 implementation would be a modern CMOS architectural reimplementation, not a
