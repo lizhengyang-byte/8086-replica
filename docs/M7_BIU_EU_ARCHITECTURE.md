@@ -386,7 +386,8 @@ instruction prefetch, a memory word store and a memory word readback through
 the external multiplexed bus model. It injects HOLD during the first byte of
 the word store and verifies that the second byte completes before HLDA is
 asserted, then releases HOLD and checks architectural state, memory contents
-and protocol-error status. The physical READY input follows a deterministic
+and protocol-error status. A second program performs an OUT/IN round trip
+through an emulated I/O port on the multiplexed bus. The physical READY input follows a deterministic
 pseudo-random sequence to exercise T3/Tw wait-state backpressure. This is a simulation-level integration
 gate; INTA, LOCK and HOLD still require dedicated end-to-end scenarios and
 randomized wait-state schedules before M7 can be considered complete.
