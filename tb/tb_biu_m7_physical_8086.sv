@@ -61,6 +61,10 @@ module tb_biu_m7_physical_8086;
   endtask
 
   initial begin
+    #5000 $fatal(1,"M7 physical BIU watchdog expired: q=%0d fetch_ip=%h inflight=%b busy=%b data_valid=%b data_ready=%b",queue_count,fetch_ip,fetch_inflight,bus_busy,data_valid,data_ready);
+  end
+
+  initial begin
     for(i=0;i<65536;i=i+1) memory[i]=0;
     memory[16'h0000]=8'hb8; memory[16'h0001]=8'h34;
     memory[16'h0002]=8'h40; memory[16'h0003]=8'hf4;
@@ -71,6 +75,7 @@ module tb_biu_m7_physical_8086;
 
     // BIU performs an actual 16-bit memory fetch through ALE/AD/BHE#/RD#.
     wait_queue(2);
+    $display("M7 physical: first word prefetched");
     if(eu_data!==8'hb8) $fatal(1,"first prefetched opcode incorrect %h",eu_data);
     if(!bus_busy) $fatal(1,"physical bus adapter was not active during prefetch");
 
@@ -85,12 +90,14 @@ module tb_biu_m7_physical_8086;
     timeout=0;
     while(!data_response_valid && timeout<30) begin @(negedge clk); timeout=timeout+1; end
     if(!data_response_valid) $fatal(1,"EU data response timed out");
+    $display("M7 physical: EU data word completed");
     if(data_rdata_low!==8'h78 || data_rdata_high!==8'h56)
       $fatal(1,"EU data word read failed %h:%h",data_rdata_high,data_rdata_low);
     tick();
 
     // Once the data transaction retires, BIU resumes sequential prefetch.
     wait_queue(4);
+    $display("M7 physical: sequential prefetch resumed");
     if(protocol_error) $fatal(1,"BIU protocol error during physical bus run");
     if(eu_data!==8'hb8) $fatal(1,"EU FIFO head changed before consumption");
     eu_pop=1; tick(); eu_pop=0;
@@ -103,6 +110,7 @@ module tb_biu_m7_physical_8086;
     if(queue_count!==0 || !eu_empty || fetch_ip!==16'h0081)
       $fatal(1,"branch flush did not invalidate EU queue");
     wait_queue(1);
+    $display("M7 physical: odd redirect byte fetched");
     if(eu_data!==8'h90 || fetch_ip!==16'h0082)
       $fatal(1,"odd-address physical prefetch failed data=%h ip=%h",eu_data,fetch_ip);
     if(protocol_error) $fatal(1,"physical M7 BIU latched protocol error");
