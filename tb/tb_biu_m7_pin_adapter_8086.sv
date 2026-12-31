@@ -14,6 +14,7 @@ module tb_biu_m7_pin_adapter_8086;
   logic a16_s3,a17_s4,a18_s5,a19_s6;
   logic m_io_n,dt_r_n,den_n,rd_n,wr_n,busy;
   logic [19:0] latched_address=0;
+  logic latched_bhe_n=1'b1;
   logic [7:0] memory[0:65535];
   logic [15:0] memory_bus_data;
   integer i,ale_count=0;
@@ -30,6 +31,7 @@ module tb_biu_m7_pin_adapter_8086;
   always @(posedge clk) begin
     if(ale) begin
       latched_address<={a19_s6,a18_s5,a17_s4,a16_s3,ad};
+      latched_bhe_n<=bhe_n;
       ale_count<=ale_count+1;
     end
     if(!wr_n && !den_n && !ale) begin
@@ -37,7 +39,7 @@ module tb_biu_m7_pin_adapter_8086;
         memory[latched_address[15:0]]<=ad[15:8];
       else begin
         memory[latched_address[15:0]]<=ad[7:0];
-        if(!bhe_n)
+        if(!latched_bhe_n)
           memory[latched_address[15:0]+16'd1]<=ad[15:8];
       end
     end
