@@ -235,10 +235,13 @@ EU must stall on queue underflow; it must never consume invalid data.
 The BIU-side building blocks are implemented in
 `rtl/biu/biu_prefetch_scheduler_8086.sv`, `rtl/biu/prefetch_queue_6.sv`, and
 `rtl/biu/biu_instruction_frontend_8086.sv`, and
-`rtl/biu/biu_bus_arbiter_8086.sv`. The instruction frontend integrates the
-scheduler with the six-byte queue and presents a separate EU pop interface.
-The bus arbiter gives EU data/I/O requests priority over new prefetches and
-keeps ownership of an accepted transaction until its response returns.
+`rtl/biu/biu_bus_arbiter_8086.sv`, and
+`rtl/biu/biu_m7_subsystem_8086.sv`. The subsystem composes the frontend and
+arbiter behind a single transaction-level external bus interface. It routes
+fetch responses into the EU FIFO, routes data responses to the EU data client,
+and lets an accepted fetch finish before a waiting data request takes the bus.
+The arbiter gives EU data/I/O requests priority over new prefetches and keeps
+ownership of an accepted transaction until its response returns.
 This frontend is still not wired into the M5 core or minimum-mode pin wrapper.
 
 Current contract:
@@ -260,21 +263,26 @@ Current contract:
 - The integrated frontend exposes an EU-facing byte stream (`eu_data`,
   `eu_empty`, `eu_pop`) independently of the BIU bus request/response ports;
   it also latches a protocol error if a response cannot be enqueued.
-- The standalone bus arbiter selects pending EU data/I/O work before speculative
-  fetches, blocks new grants during HOLD, and routes the completion response
-  to the requester that owned the accepted transaction.
+- The bus arbiter selects pending EU data/I/O work before speculative fetches,
+  blocks new grants during HOLD, and routes the completion response to the
+  requester that owned the accepted transaction.
+- `biu_m7_subsystem_8086` composes these pieces into one BIU subsystem. It is
+  tested with a pending data request arriving during an accepted prefetch,
+  correct completion routing, resumed sequential prefetch, EU queue consumption,
+  and odd-address redirect.
 
 Directed tests are `tb/tb_biu_prefetch_scheduler_8086.sv`,
 `tb/tb_prefetch_queue_6.sv`, `tb/tb_biu_prefetch_path_8086.sv`, and
 `tb/tb_biu_instruction_frontend_8086.sv`, and
-`tb/tb_biu_bus_arbiter_8086.sv`. They are included in the matching Make
+`tb/tb_biu_bus_arbiter_8086.sv`, and
+`tb/tb_biu_m7_subsystem_8086.sv`. They are included in the matching Make
  targets, aggregate `make test`, and `make lint`.
 
-This is a verified BIU frontend building block, not yet a complete M7
+This is a verified, transaction-level BIU subsystem, not yet a complete M7
 integration. The next refactor must replace the M5 core's internal byte-fetch
-path with this EU/BIU boundary and route word responses through the
-minimum-mode bus wrapper. Until then, the existing M5 byte-fetch path remains
-authoritative.
+path with this EU/BIU boundary and connect the subsystem to the minimum-mode
+pin wrapper's physical bus-cycle engine. Until then, the existing M5
+byte-fetch path remains authoritative.
 
 ## 11. Exit criteria
 
