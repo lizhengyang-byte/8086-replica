@@ -5,7 +5,7 @@ module biu_m7_subsystem_8086 #(
   parameter logic [3:0] EPOCH_WIDTH = 4
 ) (
   input logic clk, reset_n,
-  input logic enable, hold,
+  input logic enable, hold, lock,
   input logic flush,
   input logic [15:0] redirect_ip, cs,
 
@@ -64,7 +64,7 @@ module biu_m7_subsystem_8086 #(
   );
 
   biu_bus_arbiter_8086 u_arbiter (
-    .clk(clk), .reset_n(reset_n), .hold(hold),
+    .clk(clk), .reset_n(reset_n), .hold(hold), .lock(lock),
     .data_valid(data_valid), .data_ready(data_ready),
     .data_address(data_address), .data_write(data_write),
     .data_is_io(data_is_io), .data_segment_status(data_segment_status),
