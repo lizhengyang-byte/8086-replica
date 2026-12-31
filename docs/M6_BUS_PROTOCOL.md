@@ -65,18 +65,22 @@ during both memory controls.
 
 ## Bus hold
 
-HOLD is not acknowledged while `LOCK#` is active. After the current memory or
-I/O transaction completes and the bridge returns to IDLE, `HLDA` is asserted.
+HOLD is not acknowledged while the core's LOCK state is active, while an
+interrupt-acknowledge sequence is in progress, or between the two byte bus
+cycles of an odd-address word transfer. After the current bus transaction (or
+both byte cycles of an odd word) completes and the bridge returns to IDLE,
+`HLDA` is asserted.
 While `HLDA` is high, `AD` and the bus control/address pins are released to
 high impedance and the core stops issuing requests. Removing HOLD clears
 `HLDA` and resumes bus transactions.
 
 Maskable interrupts run through `rtl/biu/inta_cycle_8086.sv`. After the memory
 bridge is idle, the controller executes two full T1-T4 acknowledge cycles.
-Each inserts Tw states as required, asserts `ALE` in T1, and drives `INTA#`,
-`DEN#`, and `M/IO#=0` through T2-T4. `RD#` and `WR#` stay inactive and `AD`
-is released. The first completed cycle advances the core to its second state;
-during the second T3/Tw the core samples vector bits from `AD[7:0]`.
+Each inserts Tw states as required, asserts `ALE` in T1, and drives `INTA#`
+and `DEN#` in T2/T3/Tw (both are inactive in T4). `RD#` and `WR#` stay
+inactive and `AD` is released for the first cycle. `BHE#` is low in the first
+INTA T1 and high in the second. During the second T3/Tw the core samples the
+interrupt type from `AD[7:0]`.
 
 `TEST#` controls the architectural WAIT instruction. While it is high, WAIT
 suspends without executing the following instruction; asserting TEST# low
@@ -101,6 +105,7 @@ the physical address into the next segment.
 
 This is not yet exact 8086 timing. The current bridge does not overlap prefetch
 with execution bus cycles, reproduce every original setup/hold interval, or
-provide exact phase-level `INTA#` and HOLD/HLDA timing. The current `LOCK#`
-window also covers the full locked instruction rather than only its externally
-visible locked bus cycles. Those remain M6 work.
+provide exact phase-level `INTA#` and HOLD/HLDA timing. The exported `lock_n` signal is currently a verification sideband for the
+internal lock state, not a package pin in minimum mode (pin 29 is `WR#` in
+minimum mode; `LOCK` occupies that pin in maximum mode). Exact package-mode
+pin multiplexing and half-clock setup/hold timing remain M6 work.
