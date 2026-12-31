@@ -232,10 +232,10 @@ EU must stall on queue underflow; it must never consume invalid data.
 
 ## 10. Implemented RTL slice (M7 bring-up)
 
-The first scheduler slice is implemented in
-`rtl/biu/biu_prefetch_scheduler_8086.sv`. It is deliberately a standalone
-BIU-side component at this stage; it is not yet connected to the M5 core or
-minimum-mode pin wrapper.
+The first BIU-side building blocks are implemented in
+`rtl/biu/biu_prefetch_scheduler_8086.sv` and `rtl/biu/prefetch_queue_6.sv`.
+They are deliberately standalone components at this stage; they are not yet
+connected to the M5 core or minimum-mode pin wrapper.
 
 Current contract:
 
@@ -250,10 +250,14 @@ Current contract:
   is retired but not enqueued.
 - A completed word response is emitted in little-endian order: low byte then
   high byte.
+- The new six-byte FIFO accepts one or two bytes atomically, supports a
+  simultaneous pop, handles ring-pointer wrap, rejects an enqueue that would
+  overflow, and flushes occupancy and pointers together.
 
-The directed test is
-`tb/tb_biu_prefetch_scheduler_8086.sv` and is included in
-`make test-prefetch-scheduler`, the aggregate `make test`, and `make lint`.
+Directed tests are `tb/tb_biu_prefetch_scheduler_8086.sv` and
+`tb/tb_prefetch_queue_6.sv`. They are included in
+`make test-prefetch-scheduler`, `make test-prefetch-queue-6`, the aggregate
+`make test`, and `make lint`.
 
 This is a verified architectural building block, not yet a complete M7
 integration. The next refactor must introduce the EU/BIU request boundary,
