@@ -121,6 +121,29 @@ module tb_cpu8086_m7_pin;
       $fatal(1,"M7 I/O round-trip failed AL=%h port=%h",ax[7:0],io_ports[16'h03f8]);
     if(protocol_error)
       $fatal(1,"M7 I/O integration protocol error");
+
+    // Verify odd-address word transfers: the low byte uses the high lane at
+    // 0101h, then the high byte uses the low lane at 0102h.
+    @(negedge clk); reset_n=1'b0;
+    repeat(3) @(negedge clk);
+    memory[0]=8'hb8; memory[1]=8'hcd; memory[2]=8'hab;
+    memory[3]=8'ha3; memory[4]=8'h01; memory[5]=8'h01;
+    memory[6]=8'ha1; memory[7]=8'h01; memory[8]=8'h01;
+    memory[9]=8'hf4;
+    reset_n=1'b1;
+    cycles=0;
+    while(!halted && !illegal_opcode && cycles<4000) begin
+      @(negedge clk);
+      cycles=cycles+1;
+    end
+    if(illegal_opcode || !halted)
+      $fatal(1,"M7 odd-word integration failed to halt IP=%h",ip);
+    if(ax!==16'habcd || memory[16'h0101]!==8'hcd ||
+       memory[16'h0102]!==8'hab)
+      $fatal(1,"M7 odd-word read/write failed AX=%h mem=%h:%h",
+             ax,memory[16'h0102],memory[16'h0101]);
+    if(protocol_error)
+      $fatal(1,"M7 odd-word integration protocol error");
     $display("PASS: M7 CPU + BIU + memory/I/O bridge + physical pin bus");
     $finish;
   end
