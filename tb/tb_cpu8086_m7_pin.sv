@@ -15,7 +15,8 @@ module tb_cpu8086_m7_pin;
   logic [2:0] queue_count;
   logic bus_busy;
   logic [7:0] memory[0:65535];
-  logic [15:0] memory_bus_data;
+  logic [7:0] io_ports[0:65535];
+  logic [15:0] memory_bus_data,io_bus_data;
   logic [19:0] latched_address=0;
   integer i,cycles;
 
@@ -26,12 +27,13 @@ module tb_cpu8086_m7_pin;
     ready <= ready_lfsr[0] | ready_lfsr[1];
   end
   always_comb begin
+    io_bus_data={8'h00,io_ports[latched_address[15:0]]};
     if(latched_address[0])
       memory_bus_data={memory[latched_address[15:0]],memory[latched_address[15:0]-16'd1]};
     else
       memory_bus_data={memory[latched_address[15:0]+16'd1],memory[latched_address[15:0]]};
   end
-  assign ad=(!rd_n && !den_n) ? memory_bus_data : 16'hzzzz;
+  assign ad=(!rd_n && !den_n) ? (m_io_n ? memory_bus_data : io_bus_data) : 16'hzzzz;
 
   always @(posedge clk) begin
     if(!reset_n) begin
@@ -46,7 +48,9 @@ module tb_cpu8086_m7_pin;
     if(ale)
       latched_address<={a19_s6,a18_s5,a17_s4,a16_s3,ad};
     if(!wr_n && !den_n && !ale) begin
-      if(latched_address[0])
+      if(!m_io_n) begin
+        io_ports[latched_address[15:0]]<=latched_address[0] ? ad[15:8] : ad[7:0];
+      end else if(latched_address[0])
         memory[latched_address[15:0]]<=ad[15:8];
       else begin
         memory[latched_address[15:0]]<=ad[7:0];
@@ -59,7 +63,7 @@ module tb_cpu8086_m7_pin;
   cpu8086_m7_pin #(.RESET_CS(16'h0000)) dut(.*);
 
   initial begin
-    for(i=0;i<65536;i=i+1) memory[i]=8'h00;
+    for(i=0;i<65536;i=i+1) begin memory[i]=8'h00; io_ports[i]=8'h00; end
     // MOV AX,1234h; MOV [0100h],AX; MOV AX,[0100h]; HLT.
     memory[16'h0000]=8'hb8; memory[16'h0001]=8'h34;
     memory[16'h0002]=8'h12;
@@ -96,7 +100,28 @@ module tb_cpu8086_m7_pin;
       $fatal(1,"M7 integrated protocol error");
     if(!lock_n || !inta_n)
       $fatal(1,"M7 integrated control pins did not return idle");
-    $display("PASS: M7 CPU + BIU + data bridge + physical pin bus");
+
+    // Exercise the physical I/O path through the same BIU data bridge.
+    // MOV DX,03F8h; MOV AL,5Ah; OUT DX,AL; IN AL,DX; HLT.
+    @(negedge clk); reset_n=1'b0;
+    repeat(3) @(negedge clk);
+    memory[0]=8'hba; memory[1]=8'hf8; memory[2]=8'h03;
+    memory[3]=8'hb0; memory[4]=8'h5a;
+    memory[5]=8'hee; memory[6]=8'hec; memory[7]=8'hf4;
+    io_ports[16'h03f8]=8'h00;
+    reset_n=1'b1;
+    cycles=0;
+    while(!halted && !illegal_opcode && cycles<3000) begin
+      @(negedge clk);
+      cycles=cycles+1;
+    end
+    if(illegal_opcode || !halted)
+      $fatal(1,"M7 I/O integration failed to halt IP=%h",ip);
+    if(ax[7:0]!==8'h5a || io_ports[16'h03f8]!==8'h5a)
+      $fatal(1,"M7 I/O round-trip failed AL=%h port=%h",ax[7:0],io_ports[16'h03f8]);
+    if(protocol_error)
+      $fatal(1,"M7 I/O integration protocol error");
+    $display("PASS: M7 CPU + BIU + memory/I/O bridge + physical pin bus");
     $finish;
   end
 
