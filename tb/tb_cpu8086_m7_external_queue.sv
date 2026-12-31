@@ -13,14 +13,16 @@ module tb_cpu8086_m7_external_queue;
   logic queue_pop,queue_flush,queue_empty=0;
   logic [15:0] redirect_ip,redirect_cs;
   logic [7:0] code[0:255];
-  logic [7:0] mem_rdata=0,io_rdata=0;
-  logic mem_ready=0,io_ready=0;
+  logic [7:0] mem_rdata,io_rdata=0;
+  logic [7:0] data_memory[0:255];
+  logic mem_ready=1,io_ready=0;
   logic intr=0,nmi=0,test_n=0,hold=0;
   logic [7:0] intr_vector=0;
   integer pc=0,cycles=0,flush_count=0;
 
   always #5 clk=~clk;
   assign queue_data=code[pc];
+  assign mem_rdata=data_memory[mem_addr[7:0]];
 
   cpu8086_m5 #(.RESET_CS(16'h0000)) dut(
     .clk(clk),.reset_n(reset_n),
@@ -74,6 +76,32 @@ module tb_cpu8086_m7_external_queue;
       $fatal(1,"branch flush/redirect failed count=%0d pc=%0d",flush_count,pc);
     if(mem_req || io_req)
       $fatal(1,"legacy fetch path still drove bus under external BIU");
+
+    // POP CS must redirect using the architectural IP, not the frozen
+    // internal prefetch pointer (which remains at reset in external mode).
+    for(integer i=0;i<256;i=i+1) begin
+      code[i]=8'h90;
+      data_memory[i]=8'h00;
+    end
+    code[0]=8'h0f; // POP CS
+    code[1]=8'hf4; // HLT at the fall-through IP
+    data_memory[0]=8'h10;
+    data_memory[1]=8'h00;
+    @(negedge clk); reset_n=1'b0;
+    repeat(3) @(negedge clk);
+    cycles=0;
+    reset_n=1'b1;
+    while(!halted && !illegal_opcode && cycles<300) begin
+      @(negedge clk);
+      cycles=cycles+1;
+    end
+    if(illegal_opcode || !halted)
+      $fatal(1,"external queue POP CS test failed to halt IP=%h CS=%h pc=%0d",ip,cs,pc);
+    if(cs!==16'h0010 || ip!==16'h0002 || pc!==2)
+      $fatal(1,"POP CS redirect used stale IP/CS: CS=%h IP=%h pc=%0d",cs,ip,pc);
+    if(flush_count!==1)
+      $fatal(1,"POP CS must flush external queue exactly once, count=%0d",flush_count);
+
     $display("PASS tb_cpu8086_m7_external_queue");
     $finish;
   end
