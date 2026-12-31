@@ -86,7 +86,7 @@ module cpu8086_m7_pin #(
   );
 
   biu_m7_legacy_data_bridge_8086 u_data_bridge (
-    .clk(clk), .reset_n(reset_n), .hold(biu_hold),
+    .clk(clk), .reset_n(reset_n),
     .mem_req(mem_req), .mem_we(mem_we), .mem_addr(mem_addr),
     .mem_segment(mem_segment), .mem_wdata(mem_wdata),
     .mem_rdata(bridge_mem_rdata), .mem_ready(bridge_mem_ready),
