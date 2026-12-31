@@ -359,3 +359,29 @@ The external queue integration test now exercises POP CS and RETF in addition
 to a short relative branch. These tests check both the architectural registers
 and the byte-stream pointer after the queue flush. This specifically guards
 against the stale internal-prefetch-pointer bug.
+
+
+## 13. Integrated M7 CPU/pin top
+
+`rtl/cpu8086_m7_pin.sv` now composes the M5 EU with the external BIU
+instruction queue, the legacy byte-phase data bridge, and
+`biu_m7_physical_8086`. The integrated top routes EU instruction pops and
+control-flow flush metadata directly to the BIU, and routes memory/I/O byte
+phases through the BIU transaction interface to the multiplexed minimum-mode
+pins.
+
+LOCK is now carried into the BIU arbiter. While LOCK is asserted, speculative
+instruction fetch grants are suppressed, but EU data requests remain eligible;
+this avoids deadlocking a locked read/modify/write sequence. HOLD is masked
+from the BIU while LOCK or INTA owns the bus. The INTA sequencer is overlaid on
+the physical pin outputs and keeps the AD bus released for the external
+interrupt controller to supply the vector during the second acknowledge cycle.
+The prefetch engine is disabled from the start of the core's INTA request until
+the complete physical acknowledge sequence has retired.
+
+A new end-to-end testbench, `tb/tb_cpu8086_m7_pin.sv`, runs a program using
+instruction prefetch, a memory word store and a memory word readback through
+the external multiplexed bus model. It checks architectural state, memory
+contents and protocol-error status. This is a simulation-level integration
+gate; INTA, LOCK and HOLD still require dedicated end-to-end scenarios and
+randomized wait-state schedules before M7 can be considered complete.
