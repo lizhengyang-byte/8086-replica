@@ -569,27 +569,44 @@ module cpu8086_m5 #(
  // Redirect metadata is presented in the same cycle as flush, avoiding a
  // stale-address fetch window after control-flow changes.
  always_comb begin
-  biu_redirect_ip = fetch_ip;
+  // In external-BIU mode the legacy prefetch pointer is intentionally frozen.
+  // Redirects must therefore start from the EU's architectural next IP.
+  biu_redirect_ip = ip;
   biu_redirect_cs = cs;
   if (jump_commit) biu_redirect_ip = jump_target;
-  else if (far_jump_commit) begin biu_redirect_ip = far_offset; biu_redirect_cs = far_segment; end
-  else if (call_commit) begin
-   if (is_far_call) begin biu_redirect_ip = far_offset; biu_redirect_cs = far_segment; end
-   else biu_redirect_ip = call_target;
+  else if (far_jump_commit) begin
+   biu_redirect_ip = far_offset;
+   biu_redirect_cs = far_segment;
+  end else if (call_commit) begin
+   if (is_far_call) begin
+    biu_redirect_ip = far_offset;
+    biu_redirect_cs = far_segment;
+   end else biu_redirect_ip = call_target;
   end else if (ret_commit) begin
-   biu_redirect_ip = {mem_rdata,mem_low};
-   if (is_far_ret) biu_redirect_cs = {mem_rdata,mem_low};
-  end else if (pop_cs_commit) biu_redirect_cs = {mem_rdata,mem_low};
-  else if (int_commit) begin biu_redirect_ip = int_offset; biu_redirect_cs = int_segment; end
-  else if (iret_commit) begin biu_redirect_ip = ip; biu_redirect_cs = cs; end
-  else if ((state==ST_IMM_HI && is_near_jmp && queue_pop))
+   if (is_far_ret) begin
+    biu_redirect_ip = far_offset;
+    biu_redirect_cs = {mem_rdata,mem_low};
+   end else biu_redirect_ip = {mem_rdata,mem_low};
+  end else if (pop_cs_commit) begin
+   // POP CS changes the segment while retaining the already-advanced IP.
+   biu_redirect_ip = ip;
+   biu_redirect_cs = {mem_rdata,mem_low};
+  end else if (int_commit) begin
+   biu_redirect_ip = int_offset;
+   biu_redirect_cs = int_segment;
+  end else if (iret_commit) begin
+   // IRET loaded IP and CS in its preceding two stack-read phases.
+   biu_redirect_ip = ip;
+   biu_redirect_cs = cs;
+  end else if ((state==ST_IMM_HI && is_near_jmp && queue_pop))
    biu_redirect_ip = {queue_data,imm_lo};
   else if ((state==ST_MODRM_DECODE && is_ff_jmp && mod==2'b11))
    biu_redirect_ip = (rm_field==3'd0)?gpr[0]:(rm_field==3'd1)?gpr[1]:(rm_field==3'd2)?gpr[2]:(rm_field==3'd3)?gpr[3]:(rm_field==3'd4)?gpr[4]:(rm_field==3'd5)?gpr[5]:(rm_field==3'd6)?gpr[6]:gpr[7];
   else if ((state==ST_MEM_RHI && is_ff_jmp && mem_ready))
    biu_redirect_ip = {mem_rdata,mem_low};
   else if ((state==ST_MEM_RHI && is_ff_far_jmp && ff_far_phase==1'b1 && mem_ready)) begin
-   biu_redirect_ip = ff_target; biu_redirect_cs = ff_segment;
+   biu_redirect_ip = ff_target;
+   biu_redirect_cs = ff_segment;
   end
  end
 
