@@ -32,7 +32,11 @@ module tb_cpu8086_pin;
  always @(posedge clk) begin
   inta_delayed<=inta_n;
   if(inta_delayed && !inta_n) inta_pulses<=inta_pulses+1;
-  if(ale===1'b1) ale_pulses<=ale_pulses+1;
+  if(ale===1'b1) begin
+    ale_pulses<=ale_pulses+1;
+    if(inta_pulses==0 && bhe_n===1'b0) inta_first_bhe_ok<=1'b1;
+    if(inta_pulses==1 && bhe_n===1'b1) inta_second_bhe_ok<=1'b1;
+   end
   if(!lock_n) lock_cycles<=lock_cycles+1;
   if(!lock_n && (!rd_n || !wr_n)) lock_during_memory<=1'b1;
   if(ale && ad===16'h0100) bus0100_cycles<=bus0100_cycles+1;
@@ -236,6 +240,45 @@ module tb_cpu8086_pin;
    $fatal(1,"LOCK# pin result halted=%b mem=%h%h cycles=%0d membus=%b lock_n=%b",
           halted,memory[16'h0101],memory[16'h0100],lock_cycles,
           lock_during_memory,lock_n);
+
+  // HOLD must not be acknowledged between the two bus cycles of an
+  // odd-address word write. The first byte uses the upper lane at 0101h,
+  // followed by the second byte on the lower lane at 0102h.
+  reset_n=1'b0; hold=1'b0; ready=1'b1; intr=1'b0; nmi=1'b0;
+  repeat(3) @(negedge clk);
+  memory[0]=8'hb8; memory[1]=8'hcd; memory[2]=8'hab; // MOV AX,ABCDh
+  memory[3]=8'ha3; memory[4]=8'h01; memory[5]=8'h01; // MOV [0101],AX
+  memory[6]=8'hf4;
+  memory[16'h0101]=8'h00; memory[16'h0102]=8'h00;
+  bus0101_cycles=0; bus0102_cycles=0; ale_pulses=0;
+  reset_n=1'b1;
+  index=0;
+  while(!(wr_n===1'b0 && latched_address==20'h00101) && index<4000) begin
+   @(posedge clk); index=index+1;
+  end
+  if(!(wr_n===1'b0 && latched_address==20'h00101))
+   $fatal(1,"odd-word HOLD setup did not reach first byte write");
+  @(negedge clk);
+  hold=1'b1;
+  index=0;
+  while(bus0102_cycles==0 && index<4000) begin
+   @(posedge clk); index=index+1;
+   if(hlda) $fatal(1,"HLDA asserted between odd-word byte cycles");
+  end
+  if(bus0101_cycles!=1 || bus0102_cycles!=1 || hlda)
+   $fatal(1,"odd-word HOLD byte-cycle sequence incomplete %0d/%0d HLDA=%b",
+          bus0101_cycles,bus0102_cycles,hlda);
+  index=0;
+  while(!hlda && index<4000) begin @(posedge clk); index=index+1; end
+  if(!hlda || ad!==16'hzzzz)
+   $fatal(1,"odd-word HOLD was not granted after second byte");
+  if(memory[16'h0101]!==8'hcd || memory[16'h0102]!==8'hab)
+   $fatal(1,"odd-word HOLD write data mismatch %h/%h",
+          memory[16'h0101],memory[16'h0102]);
+  hold=1'b0;
+  index=0;
+  while(!halted && index<4000) begin @(posedge clk); index=index+1; end
+  if(!halted || hlda) $fatal(1,"odd-word HOLD resume failed");
 
   // A word operand at offset FFFFh wraps to offset 0000h inside the same
   // segment. With DS=1000h, the two bytes belong to physical 1FFFFh and
